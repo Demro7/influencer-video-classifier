@@ -1,0 +1,59 @@
+# ==========================================================================
+# Influencer Classifier — Docker Compose
+# ==========================================================================
+# Usage:
+#   GPU server:  docker compose up -d
+#   CPU only:    docker compose up -d  (GPU block is ignored if no NVIDIA driver)
+#
+# First run will download Silero VAD (~5 MB) and MediaPipe models (~4 MB)
+# into the mounted cache volume so subsequent restarts are instant.
+# ==========================================================================
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: influencer-classifier
+    restart: unless-stopped
+
+    ports:
+      - "8001:8001"
+
+    volumes:
+      # Persist uploaded videos between restarts
+      - ./temp_uploads:/app/temp_uploads
+      # Persist model weights (avoid re-downloading)
+      - ./vision/weights:/app/vision/weights
+      - ./vision/models:/app/vision/models
+      - ./audio/models:/app/audio/models
+      - ./models:/app/models
+      # Persist torch hub cache (Silero VAD)
+      - torch_cache:/app/.cache/torch
+      # Output directory
+      - ./output:/app/output
+
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TORCH_HOME=/app/.cache/torch
+
+    # GPU access (requires NVIDIA Container Toolkit)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    # Healthcheck
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; r = requests.get('http://localhost:8001/health'); exit(0 if r.status_code == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  torch_cache:
+    driver: local

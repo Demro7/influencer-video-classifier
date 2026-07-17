@@ -1,0 +1,55 @@
+# Virtual environments
+venv/
+.venv/
+
+# Environment variables
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.claude/
+
+# Temporary uploads, logs & output
+temp_uploads/*
+!temp_uploads/.gitkeep
+output/*
+!output/.gitkeep
+logs/
+classification_runs/
+debug_mediapipe_frames/
+temp/
+img/
+_refactor_archive/
+scratch/
+
+# Models & weights (download separately)
+*.pt
+*.pth
+*.task
+*.onnx
+models/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Test/data files
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.xlsx
+output.json
+raw_response.txt
+proxies.txt
+
+# Allow tracking files inside data/sample
+!data/sample/
+!data/sample/**

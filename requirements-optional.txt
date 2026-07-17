@@ -1,0 +1,21 @@
+# ===========================================================================
+# requirements-optional.txt — Optional heavy OCR/ASR/download engines
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# Media Downloader Fallback (Strategy 6 fallback)
+# ---------------------------------------------------------------------------
+yt-dlp>=2023.3.3
+
+# ---------------------------------------------------------------------------
+# Speech-to-Text (ASR) Engines
+# ---------------------------------------------------------------------------
+faster-whisper>=1.0.0,<2.0.0     # Recommended ASR for local transcription
+openai-whisper>=20231117         # Fallback ASR engine
+
+# ---------------------------------------------------------------------------
+# Optical Character Recognition (OCR) Engines
+# ---------------------------------------------------------------------------
+paddleocr>=2.7.0,<3.0.0          # Primary bilingual Arabic/English OCR
+easyocr>=1.7.0,<2.0.0            # Fallback OCR engine
+pytesseract>=0.3.10,<1.0.0       # Fallback OCR engine (requires Tesseract binary)

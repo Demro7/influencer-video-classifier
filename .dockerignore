@@ -1,0 +1,45 @@
+# Virtual environments
+venv/
+.venv/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment files
+.env
+
+# Temp data (mounted as volumes instead)
+temp_uploads/*
+output/*
+
+# Test files
+*.mp4
+*.avi
+*.mov
+
+# Docker files (prevent recursive builds)
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Dev scripts
+convert_talknet_weights.py
+download_talknet.py
+
+# Gemini / Antigravity
+.gemini/
+.antigravityignore

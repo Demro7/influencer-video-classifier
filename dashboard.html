@@ -1,0 +1,3630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Influencer Classification Dashboard</title>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f9fafb;
+            --surface: #ffffff;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --border: #e5e7eb;
+            --cat1: #10b981;
+            --cat2: #3b82f6;
+            --cat3: #8b5cf6;
+            --cat4: #f97316;
+            --cat5: #6b7280;
+            --pcloud: #1e88e5;
+            --pcloud-hover: #1565c0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg); color: var(--text-main);
+            margin: 0; padding: 0;
+            display: flex; flex-direction: column; min-height: 100vh;
+        }
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; flex: 1; width: 100%; }
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--surface); padding: 1rem 2rem;
+            border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 1rem;
+        }
+        .metrics-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem; margin-bottom: 2rem;
+        }
+        .metric-card {
+            background: var(--surface); padding: 1.5rem; border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,.1); border-left: 4px solid var(--primary);
+        }
+        .metric-value { font-size: 2rem; font-weight: bold; margin-top: .5rem; }
+        .metric-label { color: var(--text-muted); font-size: .875rem; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; }
+
+        .controls {
+            background: var(--surface); padding: 1.5rem; border-radius: .5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 2rem;
+            display: flex; flex-direction: column; gap: 1.25rem;
+        }
+        .row { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; }
+        label { display: block; margin-bottom: .375rem; font-weight: 500; font-size: .875rem; }
+        select, input[type="text"] {
+            padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .375rem;
+            background: white; font-size: .875rem; width: 100%;
+        }
+        .field { flex: 1; min-width: 160px; }
+        button {
+            background: var(--primary); color: white; border: none;
+            padding: .5rem 1.125rem; border-radius: .375rem;
+            cursor: pointer; font-weight: 500; font-size: .875rem;
+            white-space: nowrap; transition: background .15s;
+        }
+        button:hover  { background: var(--primary-hover); }
+        button:disabled { opacity: .65; cursor: not-allowed; }
+        .btn-pcloud { background: var(--pcloud); }
+        .btn-pcloud:hover { background: var(--pcloud-hover); }
+        .btn-stop   { background: #dc2626; }
+        .btn-stop:hover { background: #b91c1c; }
+        .btn-export { background: var(--cat1); }
+
+        .section-sep { border: none; border-top: 1px solid var(--border); margin: 0; }
+        .section-title {
+            display: flex; align-items: center; gap: .5rem;
+            font-size: .8125rem; font-weight: 600; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: .06em;
+        }
+
+        /* ── Tree browser ─────────────────────────────────────── */
+        .tree-box {
+            border: 1px solid var(--border); border-radius: .5rem;
+            background: #fafbfc; max-height: 360px; overflow-y: auto;
+            padding: .5rem; font-size: .8125rem;
+        }
+        .tree-node { user-select: none; }
+        .tree-row {
+            display: flex; align-items: center; gap: 6px;
+            padding: 4px 8px; border-radius: 4px; cursor: pointer;
+            transition: background .1s;
+        }
+        .tree-row:hover { background: #eef2ff; }
+        .tree-row.selected { background: #dbeafe; outline: 2px solid var(--pcloud); }
+        .tree-arrow {
+            display: inline-flex; width: 16px; height: 16px;
+            align-items: center; justify-content: center;
+            font-size: 10px; color: var(--text-muted); transition: transform .15s;
+            flex-shrink: 0;
+        }
+        .tree-arrow.open { transform: rotate(90deg); }
+        .tree-arrow.empty { visibility: hidden; }
+        .tree-icon { flex-shrink: 0; font-size: 14px; }
+        .tree-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tree-children { padding-left: 20px; }
+        .tree-loading { color: var(--text-muted); font-size: .75rem; padding: 2px 0 2px 28px; }
+        .selected-path-bar {
+            display: flex; align-items: center; gap: .75rem;
+            padding: .5rem .75rem; border-radius: .375rem;
+            background: #f0f4ff; border: 1px solid #c7d2fe;
+            font-size: .8125rem; min-height: 38px;
+        }
+        .selected-path-bar .path-text {
+            flex: 1; color: var(--primary); font-weight: 500;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            direction: rtl; text-align: left;
+        }
+        .selected-path-bar .path-text:empty::before {
+            content: 'Click a folder above to select it';
+            color: var(--text-muted); font-weight: 400; direction: ltr;
+        }
+
+        /* ── Progress ──────────────────────────────────────────── */
+        #progress-wrap { display: none; }
+        .progress-header { display: flex; justify-content: space-between; margin-bottom: .375rem; font-size: .8125rem; }
+        .progress-track { background: var(--border); border-radius: 9999px; height: 8px; }
+        .progress-fill  { background: var(--primary); height: 8px; border-radius: 9999px; width: 0; transition: width .3s; }
+        .progress-sub   { font-size: .75rem; color: var(--text-muted); margin-top: .375rem; }
+
+        .spin { display: none; margin-left: .5rem; font-size: .8125rem; color: var(--text-muted); animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%{opacity:.4} 50%{opacity:1} 100%{opacity:.4} }
+        .error-banner { color: #dc2626; font-size: .875rem; }
+
+        /* ── Table ─────────────────────────────────────────────── */
+        .table-wrap { background: var(--surface); border-radius: .5rem; box-shadow: 0 1px 3px rgba(0,0,0,.1); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+        th, td { padding: .75rem 1rem; border-bottom: 1px solid var(--border); text-align: left; }
+        th { background: #f3f4f6; font-size: .75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+        tr:hover td { background: #f9fafb; }
+        .badge {
+            padding: .2rem .65rem; border-radius: 9999px; font-size: .7rem;
+            font-weight: 700; color: white; display: inline-block; text-transform: uppercase;
+        }
+        .bg-cat1{background:var(--cat1)} .bg-cat2{background:var(--cat2)}
+        .bg-cat3{background:var(--cat3)} .bg-cat4{background:var(--cat4)} .bg-cat5{background:var(--cat5)}
+        .platform-chip {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: .2rem .6rem; border-radius: 9999px; font-size: .7rem;
+            font-weight: 600; text-transform: capitalize; color: white;
+        }
+        .plat-tiktok    { background: #010101; }
+        .plat-instagram { background: linear-gradient(135deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888); }
+        .plat-snapchat  { background: #fffc00; color: #000; }
+        .plat-youtube   { background: #ff0000; }
+        .plat-facebook  { background: #1877f2; }
+        .plat-default   { background: var(--text-muted); }
+        .tag {
+            display: inline-block; padding: 2px 7px; border-radius: 4px;
+            font-size: .7rem; background: #f3f4f6; margin: 1px;
+        }
+        @media (max-width: 768px) {
+            .row { flex-direction: column; }
+            .field { min-width: unset; width: 100%; }
+        }
+
+        /* Tabs Styling */
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            border-bottom: 2px solid var(--border);
+            background: var(--surface);
+            padding: 0 1rem;
+            border-top-left-radius: 0.5rem;
+            border-top-right-radius: 0.5rem;
+        }
+        .tab-btn {
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            padding: 0.75rem 1.25rem;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+            transition: all 0.15s;
+            border-radius: 0;
+        }
+        .tab-btn:hover {
+            color: var(--primary);
+            background: #f3f4f6;
+        }
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        .tab-panel {
+            display: none;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+        .warning-banner {
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ── Scoped Table Readability Overrides ── */
+        .results-table th, .classification-table th {
+            color: #334155 !important;
+            font-weight: 600;
+        }
+        .results-table td, .classification-table td {
+            color: #1f2937 !important; /* Main table text */
+        }
+        .results-table tr:hover td, .classification-table tr:hover td {
+            background-color: #f3f4f6 !important; /* Slightly darker hover for contrast */
+        }
+        .classification-table td.reason-cell,
+        .results-table td.reason-cell {
+            color: #374151 !important; /* Secondary text */
+            font-size: 0.85rem !important;
+            line-height: 1.4 !important;
+            white-space: normal !important;
+            max-width: 300px;
+        }
+
+        /* ── Badge Color Overrides for Better Contrast ── */
+        .badge.bg-cat1, .badge.status-accepted, .badge.status-face-present {
+            background-color: #dcfce7 !important;
+            color: #166534 !important;
+        }
+        .badge.bg-fail-red, .badge.status-rejected, .badge.status-high {
+            background-color: #fee2e2 !important;
+            color: #991b1b !important;
+        }
+        .badge.bg-fail-amber, .badge.status-manual-review, .badge.status-medium {
+            background-color: #fef3c7 !important;
+            color: #92400e !important;
+        }
+        .badge.status-low {
+            background-color: #e0f2fe !important;
+            color: #075985 !important;
+        }
+        .badge.status-no-speech, .badge.status-music-only, .badge.status-silence, .badge.status-face-not-present, .badge.status-speech-without-valid-face {
+            background-color: #f1f5f9 !important;
+            color: #334155 !important;
+        }
+
+        /* --- Evidence Details Drawer Styles (TASK-012) --- */
+        .evidence-drawer-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: none;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .evidence-drawer-overlay.open {
+            display: block;
+            pointer-events: auto;
+            opacity: 1;
+        }
+
+        .evidence-drawer {
+            position: fixed;
+            top: 0;
+            right: -600px;
+            width: 600px;
+            max-width: 100%;
+            height: 100%;
+            background: var(--surface);
+            box-shadow: -4px 0 24px rgba(15, 23, 42, 0.15);
+            z-index: 1001;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .evidence-drawer.open {
+            transform: translateX(-600px);
+        }
+
+        .evidence-drawer-header {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+        }
+
+        .evidence-drawer-title {
+            margin: 0;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .evidence-drawer-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 0.25rem;
+            line-height: 1;
+            transition: color 0.15s;
+        }
+
+        .evidence-drawer-close:hover {
+            color: #ef4444;
+        }
+
+        .evidence-drawer-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+        }
+
+        .drawer-section {
+            margin-bottom: 1.75rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.25rem;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+        }
+
+        .drawer-section-title {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        .drawer-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem 1.5rem;
+        }
+
+        .drawer-field {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .drawer-field-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 0.25rem;
+        }
+
+        .drawer-field-value {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-main);
+            word-break: break-all;
+        }
+
+        .drawer-field-value code {
+            font-family: monospace;
+            background: #f1f5f9;
+            padding: 0.125rem 0.25rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+        }
+
+        .evidence-drawer-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .evidence-drawer-content::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .evidence-drawer-content::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        .evidence-drawer-content::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* OCR Mentions styling */
+        .mention-badge {
+            background: #dbeafe;
+            color: #1e40af;
+            padding: 0.125rem 0.375rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        .ocr-mention-highlight {
+            border-left: 3px solid #3b82f6;
+            background: #f0f9ff;
+            padding: 0.25rem 0.5rem;
+        }
+    </style>
+
+</head>
+<body>
+
+<div class="top-bar">
+    <h2 style="margin:0;color:var(--primary);">Influencer Classifier Dashboard</h2>
+    <span style="font-size:.75rem;color:var(--text-muted);background:#eef2ff;padding:4px 10px;border-radius:4px;font-weight:500;">V3</span>
+</div>
+
+<div class="container">
+    <!-- Metrics -->
+    <div class="metrics-grid">
+        <div class="metric-card">
+            <div class="metric-label">Selected Folder</div>
+            <div class="metric-value" id="m-campaigns" style="font-size:1rem;word-break:break-all;">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Influencers Found</div>
+            <div class="metric-value" id="m-influencers">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Videos Queued</div>
+            <div class="metric-value" id="m-videos">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Last Run</div>
+            <div class="metric-value" id="m-last-run" style="font-size:1.25rem;">-</div>
+        </div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="tabs">
+        <button class="tab-btn active" id="tab-main-btn" onclick="showTab('main')">Influencer Classification</button>
+        <button class="tab-btn" id="tab-campaign-btn" onclick="showTab('campaign')">Campaign Video Evaluation</button>
+        <button class="tab-btn" id="tab-classification-task-btn" onclick="showTab('classification-task')">Influencer Voice/Face Classification</button>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+
+    <!-- Tab 2: Campaign Video Evaluation -->
+    <div class="tab-panel" id="tab-campaign">
+
+        <!-- Campaign Evaluation Section -->
+        <div class="controls">
+            <div class="section-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                Campaign Video Compliance Evaluation
+            </div>
+            
+            <div class="row" style="align-items: stretch;">
+                <div class="field" style="flex: 2; min-width: 300px; display: flex; flex-direction: column;">
+                    <label for="campaignBriefText">Campaign Brief Text</label>
+                    <textarea id="campaignBriefText" rows="6" style="padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .375rem; background: white; font-size: .875rem; width: 100%; font-family: inherit; resize: vertical; flex-grow: 1;" placeholder="Paste the campaign brief here..."></textarea>
+                </div>
+                <div class="field" style="flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 1rem;">
+                    <div>
+                        <label for="campaignBriefFile">Or Upload Brief File (.txt)</label>
+                        <input type="file" id="campaignBriefFile" accept=".txt" style="font-size: .875rem; width: 100%;">
+                    </div>
+                    <div>
+                        <label for="referenceVideoFile">Reference Video File</label>
+                        <input type="file" id="referenceVideoFile" accept="video/*" style="font-size: .875rem; width: 100%;">
+                    </div>
+                    <div>
+                        <label for="candidateVideoFile">Candidate Video Files (multiple)</label>
+                        <input type="file" id="candidateVideoFile" accept="video/*" multiple style="font-size: .875rem; width: 100%;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <button id="runCampaignEvaluationBtn" onclick="runCampaignEvaluation()">Run Campaign Evaluation</button>
+                <span id="campaignEvaluationStatus" class="spin" style="margin-left: 10px;">Evaluating…</span>
+            </div>
+
+            <div id="campaignEvaluationError" class="error-banner" style="display: none; margin-top: 1rem;"></div>
+        </div>
+
+        <!-- Campaign Evaluation Results Panel -->
+        <div id="campaignEvaluationResults" style="display: none; margin-top: 2rem;"></div>
+
+        <!-- Compliance System Campaign Evaluation Section Disabled -->
+
+    </div> <!-- Close tab-campaign -->
+
+    <!-- Tab 1: Influencer Classification -->
+    <div class="tab-panel active" id="tab-main">
+        <div class="controls">
+            <!-- ── Section: pCloud Folder Browser ── -->
+            <div class="section-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--pcloud)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+                pCloud Folder Browser
+                <span id="folder-spin" class="spin">Loading…</span>
+            </div>
+
+            <div class="tree-box" id="tree-box">
+                <div id="tree-root" style="color:var(--text-muted);padding:8px;">Loading pCloud folders…</div>
+            </div>
+
+            <!-- Selected path + Run button -->
+            <div class="selected-path-bar">
+                <span class="path-text" id="selected-path"></span>
+                <button class="btn-pcloud" id="run-btn" onclick="runSelectedFolder()" disabled>
+                    ▶ Run Selected Folder
+                </button>
+                <span id="run-spin" class="spin">Discovering videos…</span>
+            </div>
+        </div>
+
+        <div class="controls" style="margin-top: 2rem;">
+            <!-- ── Section: Local folder ── -->
+            <div class="section-title">Local folder test</div>
+            <div class="row">
+                <div style="flex:1;">
+                    <input type="file" id="local-folder" webkitdirectory multiple accept="video/*">
+                </div>
+                <button onclick="runLocal()">Run Old Classifier Pipeline</button>
+                <button id="stop-btn" class="btn-stop" onclick="stopRun()" style="display:none;">Stop</button>
+                <span id="local-spin" class="spin">Processing…</span>
+                <button class="btn-export" onclick="exportCSV()" style="margin-left:auto;">Export CSV</button>
+                <button class="btn-export" onclick="exportExcel()" style="background:#217346;">Export Excel</button>
+            </div>
+
+            <!-- ── Section: Qwen Vision Pipeline ── -->
+            <div class="section-title" style="margin-top: 1.5rem;">Qwen Vision Analysis</div>
+
+            <!-- Source Mode Toggle -->
+            <div style="display: flex; gap: 1.5rem; margin-bottom: 0.75rem; align-items: center;">
+                <label style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted);">Source:</label>
+                <label style="display: flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.9rem; color: var(--text-main);">
+                    <input type="radio" name="qwen-source-mode" value="direct" checked onchange="toggleQwenSourceMode('direct')"> Direct Media
+                </label>
+                
+                
+            </div>
+
+            <!-- Direct Media Inputs (default visible) -->
+            <div id="qwen-direct-inputs" class="row" style="display: flex; gap: 1rem; align-items: flex-end;">
+                <div style="flex: 1;">
+                    <label for="qwen-video-file" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Upload Video File</label>
+                    <input type="file" id="qwen-video-file" accept="video/*" style="font-size: .875rem; width: 100%;">
+                </div>
+                <div style="flex: 1;">
+                    <label for="qwen-video-path" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Or Video Path / URL</label>
+                    <input type="text" id="qwen-video-path" placeholder="e.g. C:\videos\test.mp4 or URL" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                </div>
+            </div>
+
+            <!-- Influencer Media Inputs (hidden by default) -->
+            <div id="qwen-platform-inputs" style="display: none;">
+                <div class="row" style="display: flex; gap: 1rem; align-items: flex-end; margin-bottom: 0.5rem;">
+                    <div style="flex: 1;">
+                        <label for="qwen-influencer-id" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Influencer ID *</label>
+                        <input type="text" id="qwen-influencer-id" placeholder="e.g. 12345" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="qwen-platform" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Platform *</label>
+                        <select id="qwen-platform" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                            <option value="instagram">Instagram</option>
+                            <option value="tiktok">TikTok</option>
+                        </select>
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="qwen-username" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Username (optional)</label>
+                        <input type="text" id="qwen-username" placeholder="e.g. @username" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                    </div>
+                </div>
+                <div class="row" style="display: flex; gap: 1rem; align-items: flex-end;">
+                    <div style="flex: 1;">
+                        <label for="qwen-shortcode" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Shortcode (optional)</label>
+                        <input type="text" id="qwen-shortcode" placeholder="e.g. CxABC123" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="qwen-platform-media-url" style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Platform Media URL (optional)</label>
+                        <input type="text" id="qwen-platform-media-url" placeholder="Direct media URL from Platform" style="font-size: .875rem; width: 100%; height: 36px; padding: 0 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text-main); box-sizing: border-box;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Platform Prepared Batch Info Container (hidden by default) -->
+            <div id="qwen-batch-inputs" style="display: none;">
+                <div style="background: rgba(255,255,255,0.02); padding: 1rem; border-radius: 4px; border: 1px solid var(--border);">
+                    <span style="font-weight: 600; color: var(--text-main);">Prepared Rows Count:</span>
+                    <span id="qwen-prepared-count" style="font-weight: bold; color: #a855f7; margin-left: 0.5rem;">0</span>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.5rem 0 0 0;">
+                        This mode will run the Qwen Vision pipeline sequentially over all rows loaded in the "Staging Platform" table above.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Action button + spinner -->
+            <div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                <button id="qwen-vision-btn" onclick="runQwenVision()" style="background: #a855f7; border-color: #a855f7; height: 36px; color: white;">Analyze with Qwen Vision</button>
+                <span id="qwen-spin" class="spin" style="display:none; margin-left: 0.5rem;">Analyzing...</span>
+            </div>
+
+            <!-- ── Progress bar (shared) ── -->
+            <div id="progress-wrap">
+                <div class="progress-header">
+                    <span id="progress-label">Processing…</span>
+                    <span id="progress-text" style="font-weight:600;">0 / 0</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+                <div class="progress-sub" id="progress-sub"></div>
+            </div>
+
+            <div id="err-banner" class="error-banner" style="display:none;"></div>
+        </div>
+
+    <!-- Results table -->
+    <div class="table-wrap">
+        <table class="results-table">
+            <thead>
+                <tr>
+                    <th>Influencer</th>
+                    <th>Platform</th>
+                    <th>Category</th>
+                    <th>Face</th>
+                    <th>Speech</th>
+                    <th>Lip Sync</th>
+                    <th>Gender</th>
+                    <th>Age</th>
+                    <th>Hijab</th>
+                    <th>Lang</th>
+                    <th>Objects</th>
+                    <th>Videos</th>
+                    <th>Source</th>
+                </tr>
+            </thead>
+            <tbody id="results-body">
+                <tr><td colspan="13" style="text-align:center;color:var(--text-muted);padding:2.5rem;">
+                    Browse the folder tree above, select a campaign folder, then click "Run".
+                </td></tr>
+            </tbody>
+        </table>
+    </div>
+
+        <!-- Compliance System Influencer Section Disabled -->
+
+    </div> <!-- Close tab-main -->
+
+    <!-- Tab 3: Influencer Voice/Face Classification -->
+    <div class="tab-panel" id="tab-classification-task">
+        <div class="metrics-grid">
+            <div class="metric-card" style="border-left-color: var(--cat2);">
+                <div class="metric-label">Status</div>
+                <div class="metric-value" id="ct-status" style="font-size: 1.25rem;">Idle</div>
+            </div>
+            <div class="metric-card" style="border-left-color: var(--cat3);">
+                <div class="metric-label">Accounts Processed</div>
+                <div class="metric-value" id="ct-processed">0 / 0</div>
+            </div>
+            <div class="metric-card" style="border-left-color: var(--cat1);">
+                <div class="metric-label">Accepted</div>
+                <div class="metric-value" id="ct-accepted">0</div>
+            </div>
+            <div class="metric-card" style="border-left-color: var(--cat4);">
+                <div class="metric-label">Manual Review</div>
+                <div class="metric-value" id="ct-manual-review">0</div>
+            </div>
+            <div class="metric-card" style="border-left-color: #dc2626;">
+                <div class="metric-label">Rejected / Failed</div>
+                <div class="metric-value" id="ct-rejected">0 / 0</div>
+            </div>
+        </div>
+
+        <!-- Banners -->
+        <div id="ct-cookie-warning-banner" class="warning-banner" style="display: none; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 0.75rem 1rem; margin: 1rem 0; color: #fbbf24; font-size: 0.9rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                Running in Anonymous Mode (No Cookie Session Active)
+            </div>
+            <div style="margin-top: 0.25rem;" id="ct-cookie-warning-text"></div>
+        </div>
+
+        <div id="ct-auth-banner" class="warning-banner" style="display: none; background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.3); border-radius: 8px; padding: 0.75rem 1rem; margin: 1rem 0; color: #f87171; font-size: 0.9rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Instagram Authentication / Session Required
+            </div>
+            <div style="font-size: 0.9rem; line-height: 1.5; color: var(--text-normal);">
+                <p style="margin: 0.25rem 0;"><strong>Error:</strong> <span id="ct-auth-last-error">Instagram login/session required or expired.</span></p>
+                <p style="margin: 0.25rem 0;"><strong>Stats:</strong> Consecutive Failures: <span id="ct-auth-consecutive-failures">0</span> | Total Logins Triggered: <span id="ct-auth-login-required-count">0</span></p>
+                <p style="margin: 0.25rem 0;"><strong>Run ID:</strong> <span id="ct-auth-run-id">-</span></p>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="section-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Voice/Face Classification Task Setup
+                <span id="ct-spin" class="spin">Running...</span>
+            </div>
+
+            <div class="row">
+                <div class="field" style="min-width: 250px;">
+                    <label for="ct-file">Upload Excel Task Sheet (.xlsx)</label>
+                    <input type="file" id="ct-file" accept=".xlsx,.xls">
+                </div>
+                <div class="field" style="max-width: 150px;">
+                    <label for="ct-mode">Processing Mode</label>
+                    <select id="ct-mode" onchange="toggleCTModeFields()">
+                        <option value="live_scraping">Live Scraping</option>
+                        <option value="local_video">Local Video Mode</option>
+                        <option value="simulation">Simulation Mode</option>
+                    </select>
+                </div>
+                <div class="field" style="max-width: 140px;">
+                    <label for="ct-max-accounts">Max Accounts</label>
+                    <input type="text" id="ct-max-accounts" value="0" placeholder="0 = all">
+                </div>
+                <div class="field" style="max-width: 120px;">
+                    <label for="ct-batch-size">Batch Size</label>
+                    <input type="text" id="ct-batch-size" value="50">
+                </div>
+                <div class="field" style="max-width: 120px;">
+                    <label for="ct-vids">Videos/User</label>
+                    <input type="text" id="ct-vids" value="3">
+                </div>
+                <div class="field" style="max-width: 185px;">
+                    <label for="ct-campaign-focus">Campaign Focus</label>
+                    <select id="ct-campaign-focus">
+                        <option value="BALANCED" selected>BALANCED</option>
+                        <option value="FACE_FIRST">FACE_FIRST</option>
+                        <option value="VOICE_FIRST">VOICE_FIRST</option>
+                        <option value="STRICT_FACE_AND_VOICE">STRICT_FACE_AND_VOICE</option>
+                        <option value="DISCOVERY_REVIEW">DISCOVERY_REVIEW</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row" id="ct-scraping-controls-row">
+                <div class="field" style="max-width: 150px;">
+                    <label for="ct-delay">Delay (sec)</label>
+                    <input type="text" id="ct-delay" value="2">
+                </div>
+                <div class="field" style="max-width: 150px;">
+                    <label for="ct-cooldown">Batch Cooldown (sec)</label>
+                    <input type="text" id="ct-cooldown" value="30">
+                </div>
+                <div class="field" style="max-width: 180px;">
+                    <label for="ct-platforms">Platform Filter</label>
+                    <select id="ct-platforms">
+                        <option value="both">Both Platforms</option>
+                        <option value="Instagram">Instagram Only</option>
+                        <option value="TikTok">TikTok Only</option>
+                    </select>
+                </div>
+                <div class="field" style="max-width: 250px;">
+                    <label for="ct-resume-id">Resume Run ID (optional)</label>
+                    <input type="text" id="ct-resume-id" value="" placeholder="Paste run_id to resume">
+                </div>
+                <div class="field" style="max-width: 200px; display: flex; align-items: center; padding-bottom: 0.5rem; height: 38px;">
+                    <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem; margin: 0;">
+                        <input type="checkbox" id="ct-skip-classified" checked> Skip Recently Classified
+                    </label>
+                </div>
+                <div class="field" style="max-width: 150px;">
+                    <label for="ct-recency-days">Recency Window (Days)</label>
+                    <input type="number" id="ct-recency-days" value="90" min="1">
+                </div>
+            </div>
+
+            <div class="row" id="ct-local-video-row" style="display: none;">
+                <div class="field">
+                    <label for="ct-local-folder">Local Video Directory Path</label>
+                    <input type="text" id="ct-local-folder" placeholder="e.g. C:\videos\my_campaign">
+                </div>
+            </div>
+
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: -0.25rem;">
+                ⚠️ <strong>Notice:</strong> Batch Size is not a total limit. It only controls checkpoint saving frequency.
+                <span id="ct-simulation-warning" style="color: #f59e0b; display: none; font-weight: 600; margin-left: 1rem;">⚠️ SIMULATION ACTIVE: Outputs are not factual evidence.</span>
+            </div>
+
+            <div class="row">
+                <button onclick="runClassificationTask()" id="ct-run-btn">▶ Start Classification Task</button>
+                <button onclick="stopClassificationTask()" id="ct-stop-btn" class="btn-stop" style="display: none;">Stop Run</button>
+                <button onclick="downloadCTResults()" id="ct-download-btn" class="btn-export" style="background: #217346; display: none;">Download Excel Report</button>
+            </div>
+
+            <div id="ct-progress-wrap" style="display: none; margin-top: 1rem;">
+                <div class="progress-header">
+                    <span id="ct-progress-label">Classifying...</span>
+                    <span id="ct-progress-text" style="font-weight: 600;">0 / 0</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" id="ct-progress-fill" style="width: 0%;"></div></div>
+                <div id="ct-progress-sub" class="progress-sub"></div>
+            </div>
+
+            <div id="ct-error" class="error-banner" style="display: none;"></div>
+        </div>
+
+        <!-- Live results preview table -->
+        <div class="table-wrap">
+            <table class="classification-table">
+                <thead>
+                    <tr>
+                        <th>Platform</th>
+                        <th>Username</th>
+                        <th>Profile Link</th>
+                        <th>Campaign Focus</th>
+                        <th>Scrape Status</th>
+                        <th>Scrape Failure Reason</th>
+                        <th>Face Status</th>
+                        <th>Voice Status</th>
+                        <th>Audio Classification</th>
+                        <th>Audio Validation Status</th>
+                        <th>Final Score</th>
+                        <th>Decision Confidence</th>
+                        <th>Final Classification</th>
+                        <th>Policy Reason</th>
+                        <th>Review Reason</th>
+                    </tr>
+                </thead>
+                <tbody id="ct-results-body">
+                    <tr>
+                        <td colspan="15" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">
+                            Upload the classification Excel sheet and click "Start Classification Task".
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Debug Footer -->
+    <div style="text-align: center; padding: 1.5rem; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color); background: var(--bg-secondary); margin-top: 2rem;">
+        <span>API base: same-origin</span>
+    </div>
+</div>
+
+<script>
+var API_BASE = window.location.origin;
+
+function showTab(name) {
+    ['main', 'campaign', 'classification-task'].forEach(function(tab) {
+        var panel = document.getElementById('tab-' + tab);
+        var btn = document.getElementById('tab-' + tab + '-btn');
+        if (panel) panel.classList.toggle('active', tab === name);
+        if (btn) btn.classList.toggle('active', tab === name);
+    });
+}
+var currentResults = [];
+var currentRunId   = null;
+var stopped        = false;
+var selectedFolderPath = '';
+
+
+// ───────────────────────────────────────────────
+//  Utilities
+// ───────────────────────────────────────────────
+
+async function apiCall(url, opts) {
+    var options = opts || {};
+    var headers = options.headers || { 'Content-Type': 'application/json' };
+    var res = await fetch(API_BASE + url, Object.assign({}, options, { headers: headers }));
+    var data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'API error ' + res.status);
+    return data;
+}
+
+function safeGet(obj, path, fallback) {
+    try {
+        var v = path.split('.').reduce(function(o,k){ return o && o[k]; }, obj);
+        return (v !== null && v !== undefined) ? v : (fallback !== undefined ? fallback : '-');
+    } catch(_){ return (fallback !== undefined ? fallback : '-'); }
+}
+
+function resolveField(res, keys, fallback) {
+    for (var i=0;i<keys.length;i++){
+        var v = safeGet(res, keys[i], null);
+        if (v !== null) return v;
+    }
+    return (fallback !== undefined ? fallback : '-');
+}
+
+function formatObjects(obj) {
+    var arr = safeGet(obj,'detected_objects',null)
+           || safeGet(obj,'face.detected_objects',null)
+           || safeGet(obj,'face_result.detected_objects',null);
+    if (!arr) return '-';
+    if (Array.isArray(arr)) return arr.length ? arr.join(', ') : '-';
+    return String(arr);
+}
+
+function esc(s) {
+    var d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+function renderOCRList(mentions) {
+    if (!mentions || !mentions.length) {
+        return '<span class="ocr-mention-highlight">No @mentions detected.</span>';
+    }
+    return mentions.map(function(m) {
+        return '<span class="mention-badge ocr-mention-highlight">' + esc(m) + '</span>';
+    }).join(' ');
+}
+
+function showError(msg) {
+    var b = document.getElementById('err-banner');
+    b.textContent = msg;
+    b.style.display = msg ? 'block' : 'none';
+}
+
+// ───────────────────────────────────────────────
+//  Tree Browser
+// ───────────────────────────────────────────────
+
+async function fetchFolders(path) {
+    var qs = path ? '?path=' + encodeURIComponent(path) : '';
+    return await apiCall('/pcloud/folders' + qs);
+}
+
+window.addEventListener('DOMContentLoaded', initTree);
+
+async function initTree() {
+    // Check Platform staging integration status on startup
+    // checkGrandIntegrationStatus();
+    // toggleGrandDiscoveryMode();
+    checkGpuAvailability();
+
+    var spin = document.getElementById('folder-spin');
+    var root = document.getElementById('tree-root');
+    spin.style.display = 'inline';
+    showError('');
+
+    try {
+        var folders = await fetchFolders('');
+        root.innerHTML = '';
+        folders.forEach(function(f) {
+            root.appendChild(createTreeNode(f.name, f.path));
+        });
+        if (!folders.length) {
+            root.innerHTML = '<span style="color:var(--text-muted);padding:8px;">No folders found in pCloud root.</span>';
+        }
+    } catch(e) {
+        root.innerHTML = '<span style="color:#dc2626;padding:8px;">Could not connect to pCloud: ' + esc(e.message) + '</span>';
+    } finally {
+        spin.style.display = 'none';
+    }
+}
+
+function createTreeNode(name, path) {
+    var node = document.createElement('div');
+    node.className = 'tree-node';
+    node.dataset.path = path;
+    node.dataset.loaded = 'false';
+    node.dataset.open = 'false';
+
+    var row = document.createElement('div');
+    row.className = 'tree-row';
+
+    var arrow = document.createElement('span');
+    arrow.className = 'tree-arrow';
+    arrow.textContent = '▶';
+
+    var icon = document.createElement('span');
+    icon.className = 'tree-icon';
+    icon.textContent = '📁';
+
+    var lbl = document.createElement('span');
+    lbl.className = 'tree-label';
+    lbl.textContent = name;
+
+    row.appendChild(arrow);
+    row.appendChild(icon);
+    row.appendChild(lbl);
+
+    row.addEventListener('click', function(e) {
+        e.stopPropagation();
+        // Select this folder
+        selectFolder(path, name, row);
+        // Toggle expand/collapse
+        toggleNode(node);
+    });
+
+    var children = document.createElement('div');
+    children.className = 'tree-children';
+    children.style.display = 'none';
+
+    node.appendChild(row);
+    node.appendChild(children);
+    return node;
+}
+
+function selectFolder(path, name, rowEl) {
+    // Deselect previous
+    var prev = document.querySelector('.tree-row.selected');
+    if (prev) prev.classList.remove('selected');
+
+    rowEl.classList.add('selected');
+    selectedFolderPath = path;
+
+    document.getElementById('selected-path').textContent = path;
+    document.getElementById('run-btn').disabled = false;
+
+    // Show the folder name in the metric card
+    var parts = path.replace(/\\/g, '/').split('/').filter(Boolean);
+    document.getElementById('m-campaigns').textContent = parts.slice(-2).join(' / ') || name;
+}
+
+async function toggleNode(node) {
+    var isOpen = node.dataset.open === 'true';
+    var childrenDiv = node.querySelector('.tree-children');
+    var arrow = node.querySelector('.tree-arrow');
+
+    if (isOpen) {
+        childrenDiv.style.display = 'none';
+        arrow.classList.remove('open');
+        node.dataset.open = 'false';
+        return;
+    }
+
+    // Load children on first expand
+    if (node.dataset.loaded === 'false') {
+        node.dataset.loaded = 'loading';
+        var loading = document.createElement('div');
+        loading.className = 'tree-loading';
+        loading.textContent = 'Loading…';
+        childrenDiv.innerHTML = '';
+        childrenDiv.appendChild(loading);
+        childrenDiv.style.display = 'block';
+        arrow.classList.add('open');
+
+        try {
+            var folders = await fetchFolders(node.dataset.path);
+            childrenDiv.innerHTML = '';
+            if (folders.length === 0) {
+                arrow.classList.add('empty');
+                var empty = document.createElement('div');
+                empty.className = 'tree-loading';
+                empty.textContent = '(no subfolders)';
+                childrenDiv.appendChild(empty);
+            } else {
+                folders.forEach(function(f) {
+                    childrenDiv.appendChild(createTreeNode(f.name, f.path));
+                });
+            }
+            node.dataset.loaded = 'true';
+        } catch(e) {
+            childrenDiv.innerHTML = '<div class="tree-loading" style="color:#dc2626;">Error: ' + esc(e.message) + '</div>';
+            node.dataset.loaded = 'false';
+        }
+    } else {
+        childrenDiv.style.display = 'block';
+        arrow.classList.add('open');
+    }
+
+    node.dataset.open = 'true';
+}
+
+// ───────────────────────────────────────────────
+//  Run selected folder  →  POST /run-campaign
+// ───────────────────────────────────────────────
+
+async function runSelectedFolder() {
+    if (!selectedFolderPath) { showError('Please select a folder first.'); return; }
+
+    var btn  = document.getElementById('run-btn');
+    var spin = document.getElementById('run-spin');
+    showError('');
+    btn.disabled = true;
+    spin.style.display = 'inline';
+    spin.textContent = 'Discovering videos…';
+
+    try {
+        var res = await apiCall('/run-campaign', {
+            method: 'POST',
+            body: JSON.stringify({ campaign_path: selectedFolderPath })
+        });
+
+        var total = res.videos_queued || 1;
+        var infCount = res.influencers_found || '?';
+
+        spin.textContent = 'Processing…';
+        showProgress(
+            total,
+            'Classifying: ' + infCount + ' influencers, ' + total + ' videos',
+            '0 influencer(s) completed'
+        );
+        document.getElementById('m-influencers').textContent = infCount;
+        document.getElementById('m-videos').textContent = total;
+
+        RUN_RESULTS_LOCAL[res.run_id] = [];
+        pollRun(res.run_id, total, function() {
+            btn.disabled = false;
+            spin.style.display = 'none';
+        });
+    } catch(e) {
+        showError(e.message);
+        btn.disabled = false;
+        spin.style.display = 'none';
+    }
+}
+
+// ───────────────────────────────────────────────
+//  Progress bar
+// ───────────────────────────────────────────────
+
+function showProgress(total, label, sub) {
+    var w = document.getElementById('progress-wrap');
+    w.style.display = 'block';
+    document.getElementById('progress-fill').style.width = '0%';
+    document.getElementById('progress-text').textContent = '0 / ' + total;
+    document.getElementById('progress-label').textContent = label || 'Processing…';
+    document.getElementById('progress-sub').textContent = sub || '';
+}
+
+function hideProgress() {
+    document.getElementById('progress-wrap').style.display = 'none';
+}
+
+function updateProgress(processed, total, sub) {
+    var pct = total > 0 ? Math.round(processed / total * 100) : 0;
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = processed + ' / ' + total;
+    if (sub !== undefined) document.getElementById('progress-sub').textContent = sub;
+}
+
+// ───────────────────────────────────────────────
+//  Shared polling loop
+// ───────────────────────────────────────────────
+
+var RUN_RESULTS_LOCAL = {};
+
+function pollRun(runId, total, onDone) {
+    stopped = false;
+    currentRunId = runId;
+    document.getElementById('stop-btn').style.display = 'inline-block';
+    currentResults = [];
+    renderTable(currentResults);
+
+    var interval = setInterval(async function() {
+        try {
+            var prog = await apiCall('/progress/' + runId);
+            var influencersDone = currentResults.length;
+            updateProgress(
+                prog.processed,
+                total,
+                influencersDone + ' influencer(s) completed'
+            );
+
+            if (prog.latest_result) {
+                var exists = currentResults.some(function(r){
+                    return r.influencer === prog.latest_result.influencer;
+                });
+                if (!exists) {
+                    currentResults.push(prog.latest_result);
+                    renderTable(currentResults);
+                }
+            }
+
+            if (prog.done || stopped) {
+                clearInterval(interval);
+                var final = await apiCall('/results/' + runId);
+                currentResults = final;
+                renderTable(currentResults);
+                document.getElementById('stop-btn').style.display = 'none';
+                hideProgress();
+                document.getElementById('m-last-run').textContent = new Date().toLocaleTimeString();
+                document.getElementById('m-videos').textContent = final.length;
+                if (onDone) onDone();
+            }
+        } catch(e) {
+            clearInterval(interval);
+            showError('Polling error: ' + e.message);
+            if (onDone) onDone();
+        }
+    }, 1500);
+}
+
+// ───────────────────────────────────────────────
+//  Run: Batch CSV/Excel  →  POST /run-batch
+// ───────────────────────────────────────────────
+
+var batchRunId = null;
+
+async function runBatch() {
+    var fileInput = document.getElementById('batch-file');
+    if (!fileInput.files.length) { showError('Please select a CSV or Excel file.'); return; }
+
+    var maxInf = parseInt(document.getElementById('batch-max').value) || 0;
+    var vidsPerInf = parseInt(document.getElementById('batch-vids').value) || 3;
+    var faceOnly = document.getElementById('batch-face-only').checked;
+    var mode = faceOnly ? 'face_only' : 'full';
+
+    // In face-only mode, early-stop handles speed — respect user's vidsPerInf value
+
+    var spin = document.getElementById('batch-spin');
+    var btn = document.getElementById('batch-run-btn');
+    var cancelBtn = document.getElementById('batch-cancel-btn');
+    var infoDiv = document.getElementById('batch-info');
+    showError('');
+    spin.style.display = 'inline';
+    btn.disabled = true;
+
+    var fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    fd.append('max_influencers', maxInf);
+    fd.append('videos_per_influencer', vidsPerInf);
+    fd.append('mode', mode);
+
+    try {
+        var r = await fetch(API_BASE + '/run-batch', { method: 'POST', body: fd });
+        var res = await r.json();
+        if (!r.ok) throw new Error(res.detail || 'API error ' + r.status);
+
+        batchRunId = res.run_id;
+        var total = res.influencers_found || 1;
+
+        infoDiv.style.display = 'block';
+        document.getElementById('batch-info-text').textContent = total + ' influencer(s) queued';
+        document.getElementById('batch-failed-count').textContent = '';
+
+        var modeLabel = faceOnly ? ' (⚡ Face Only)' : '';
+        showProgress(total, 'Batch: classifying ' + total + ' influencers…' + modeLabel, '0 influencer(s) completed');
+        document.getElementById('m-influencers').textContent = total;
+
+        cancelBtn.style.display = 'inline-block';
+        pollRun(res.run_id, total, function() {
+            spin.style.display = 'none';
+            btn.disabled = false;
+            cancelBtn.style.display = 'none';
+            batchRunId = null;
+        });
+    } catch(e) {
+        showError(e.message);
+        spin.style.display = 'none';
+        btn.disabled = false;
+    }
+}
+
+async function cancelBatch() {
+    if (!batchRunId) return;
+    try {
+        await fetch(API_BASE + '/cancel-batch/' + batchRunId, { method: 'POST' });
+    } catch(e) {}
+    stopped = true;
+    document.getElementById('batch-cancel-btn').style.display = 'none';
+    document.getElementById('batch-spin').style.display = 'none';
+    document.getElementById('batch-run-btn').disabled = false;
+}
+
+// ───────────────────────────────────────────────
+//  Run: Local folder  →  POST /run-local
+// ───────────────────────────────────────────────
+
+var VIDEO_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.avi', '.mkv', '.webm'];
+function isVideoFile(name) {
+    var lower = name.toLowerCase();
+    return VIDEO_EXTENSIONS.some(function(ext){ return lower.endsWith(ext); });
+}
+
+async function runLocal() {
+    var spin = document.getElementById('local-spin');
+    spin.style.display = 'inline';
+    showError('');
+    showProgress(1, 'Executing main.py vision model flow…', '');
+
+    try {
+        var r = await fetch(API_BASE + '/analyze-vision-legacy', { method: 'POST' });
+        var res = await r.json();
+        spin.style.display = 'none';
+        hideProgress();
+        
+        if (!r.ok) {
+            showError(res.detail || 'Error running main.py');
+            return;
+        }
+        
+        // Render the parsed JSON result to the UI
+        renderVisionResult(res);
+    } catch(e) {
+        showError(e.message);
+        spin.style.display = 'none';
+        hideProgress();
+    }
+}
+
+function toggleQwenSourceMode(mode) {
+    var directInputs = document.getElementById('qwen-direct-inputs');
+    var grandInputs = document.getElementById('qwen-platform-inputs');
+    var batchInputs = document.getElementById('qwen-batch-inputs');
+    
+    directInputs.style.display = 'none';
+    grandInputs.style.display = 'none';
+    batchInputs.style.display = 'none';
+    
+    if (mode === 'platform') {
+        grandInputs.style.display = 'block';
+    } else if (mode === 'platform_batch') {
+        batchInputs.style.display = 'block';
+        var preparedCount = (window.preparedInfluencers && window.preparedInfluencers.length) || 0;
+        document.getElementById('qwen-prepared-count').textContent = preparedCount;
+    } else {
+        directInputs.style.display = 'flex';
+    }
+}
+
+async function runQwenVision() {
+    console.log("ANALYZE_VISION_UI_TRIGGERED");
+
+    var spin = document.getElementById('qwen-spin');
+    var btn = document.getElementById('qwen-vision-btn');
+
+    showError('');
+    spin.style.display = 'inline';
+    spin.textContent = 'Analyzing with Qwen Vision...';
+    btn.disabled = true;
+
+    // Detect source mode from radio buttons
+    var sourceRadio = document.querySelector('input[name="qwen-source-mode"]:checked');
+    var sourceMode = sourceRadio ? sourceRadio.value : 'direct';
+    console.log("ANALYZE_VISION_SOURCE=" + sourceMode);
+
+    try {
+        var fd = new FormData();
+        fd.append('source', sourceMode);
+
+        if (sourceMode === 'direct') {
+            var fileInput = document.getElementById('qwen-video-file');
+            var pathInput = document.getElementById('qwen-video-path');
+
+            if (fileInput.files && fileInput.files.length > 0) {
+                fd.append('file', fileInput.files[0]);
+            }
+
+            var videoPath = pathInput.value.trim();
+            if (videoPath) {
+                fd.append('video_path', videoPath);
+            }
+        } else if (sourceMode === 'platform') {
+            var influencerId = document.getElementById('qwen-influencer-id').value.trim();
+            var platform = document.getElementById('qwen-platform').value;
+            var username = document.getElementById('qwen-username').value.trim();
+            var shortcode = document.getElementById('qwen-shortcode').value.trim();
+            var grandMediaUrl = document.getElementById('qwen-platform-media-url').value.trim();
+
+            if (!influencerId) {
+                showError('Influencer ID is required for Platform mode.');
+                spin.style.display = 'none';
+                btn.disabled = false;
+                return;
+            }
+
+            fd.append('influencer_id', influencerId);
+            fd.append('platform', platform);
+            if (username) fd.append('username', username);
+            if (shortcode) fd.append('shortcode', shortcode);
+            if (grandMediaUrl) fd.append('platform_media_url', grandMediaUrl);
+        } else if (sourceMode === 'platform_batch') {
+            var preparedCount = (window.preparedInfluencers && window.preparedInfluencers.length) || 0;
+            console.log("ANALYZE_VISION_PREPARED_ROWS_COUNT=" + preparedCount);
+            
+            if (preparedCount === 0) {
+                showError('Please prepare influencer rows first.');
+                spin.style.display = 'none';
+                btn.disabled = false;
+                return;
+            }
+            
+            fd.append('prepared_rows', JSON.stringify(window.preparedInfluencers));
+        }
+
+        var r = await fetch(API_BASE + '/analyze-vision', {
+            method: 'POST',
+            body: fd
+        });
+
+        var res = await r.json();
+        spin.style.display = 'none';
+        btn.disabled = false;
+
+        // Handle Platform-mode single error responses (returned as 200 with success=false)
+        if (res.success === false && res.source !== 'platform_batch') {
+            var errMsg = res.message || res.status || 'Analysis failed.';
+            if (res.status === 'NO_MEDIA_FOUND') {
+                errMsg = 'No analyzable video media was found for this influencer.';
+            } else if (res.status === 'PROFILE_NOT_FOUND') {
+                errMsg = 'Influencer profile was not found or is not accessible.';
+            }
+            showError(errMsg);
+            return;
+        }
+
+        if (!r.ok) {
+            showError(res.detail || 'Vision analysis failed. Please check the server logs.');
+            return;
+        }
+
+        // Render batch results or single results
+        if (res.source === 'platform_batch') {
+            renderQwenBatchResult(res);
+        } else {
+            renderVisionResult(res);
+        }
+    } catch(e) {
+        showError('Vision analysis failed. Please check the server logs.');
+        spin.style.display = 'none';
+        btn.disabled = false;
+    }
+}
+
+function renderQwenBatchResult(data) {
+    var tableWrap = document.querySelector('.table-wrap');
+    if (!tableWrap) return;
+    
+    var rowsHtml = '';
+    if (data.results && data.results.length > 0) {
+        rowsHtml = data.results.map(function(item, idx) {
+            var decision = item.manager_decision || 'MANUAL_REVIEW';
+            var color = '#f59e0b'; // amber
+            if (decision === 'APPROVED') color = 'var(--cat1)'; // green
+            else if (decision === 'REJECTED') color = '#dc2626'; // red
+            
+            var evidence = item.selected_video_evidence || 'N/A';
+            
+            return `
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9rem;">
+                    <td style="padding: 0.6rem 0.4rem; font-weight: bold; color: var(--text-main);">${idx + 1}</td>
+                    <td style="padding: 0.6rem 0.4rem; color: var(--text-main);">${item.username || 'N/A'}</td>
+                    <td style="padding: 0.6rem 0.4rem; color: var(--text-muted);">${item.platform || 'N/A'} (ID: ${item.influencer_id || 'N/A'})</td>
+                    <td style="padding: 0.6rem 0.4rem; color: var(--text-muted); font-size: 0.8rem; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${evidence}">${evidence}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-weight: bold; color: ${color};">${decision}</td>
+                    <td style="padding: 0.6rem 0.4rem; color: var(--text-muted); font-size: 0.85rem;" title="${item.display_reason || ''}">${item.display_label || 'N/A'}</td>
+                </tr>
+            `;
+        }).join('');
+    } else {
+        rowsHtml = '<tr><td colspan="6" style="padding: 1rem; text-align: center; color: var(--text-muted);">No batch results found.</td></tr>';
+    }
+    
+    tableWrap.innerHTML = `
+        <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; margin-top: 1rem; font-family: sans-serif;">
+            <h3 style="color: var(--primary); margin-top: 0; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Qwen Batch Analysis Results
+            </h3>
+            
+            <div style="margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-muted);">
+                <strong>Run ID:</strong> <code style="background:rgba(255,255,255,0.05); padding:2px 6px; border-radius:3px; color:var(--text-main);">${data.run_id}</code>
+                <span style="margin-left: 1.5rem;"><strong>Writeback Status:</strong> <span style="font-weight:bold; color:#f59e0b;">${data.profile_writeback_status}</span></span>
+            </div>
+            
+            <div style="overflow-x: auto; margin-bottom: 1.5rem;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                    <thead>
+                        <tr style="border-bottom: 2px solid var(--border); font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted);">
+                            <th style="padding: 0.5rem 0.4rem;">#</th>
+                            <th style="padding: 0.5rem 0.4rem;">Username</th>
+                            <th style="padding: 0.5rem 0.4rem;">Platform / ID</th>
+                            <th style="padding: 0.5rem 0.4rem;">Media URL / Path</th>
+                            <th style="padding: 0.5rem 0.4rem;">Decision</th>
+                            <th style="padding: 0.5rem 0.4rem;">Scrape Status / Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
+            </div>
+            
+            <details style="background: rgba(0,0,0,0.1); border-radius: 4px; padding: 0.5rem 0.75rem; border: 1px solid var(--border);">
+                <summary style="cursor: pointer; font-weight: 600; font-size: 0.85rem; color: var(--text-muted); outline: none;">View Raw JSON Payload</summary>
+                <pre style="margin: 0.5rem 0 0 0; overflow-x: auto; font-family: monospace; font-size: 0.8rem; color: var(--text-main); background: rgba(0,0,0,0.1); padding: 0.75rem; border-radius: 2px;">${JSON.stringify(data, null, 4)}</pre>
+            </details>
+        </div>
+    `;
+}
+
+function renderVisionResult(data) {
+    var tableWrap = document.querySelector('.table-wrap');
+    if (!tableWrap) return;
+    
+    var summary = data.summary || data.ai_summary || 'N/A';
+    var recommendedDecision = data.recommended_decision || 'N/A';
+    var reasoning = data.reasoning || 'N/A';
+    var sceneDescription = data.scene_description || 'N/A';
+    
+    var primarySubjects = 'N/A';
+    if (data.primary_subjects) {
+        primarySubjects = Array.isArray(data.primary_subjects) ? data.primary_subjects.join(', ') : data.primary_subjects;
+    } else if (data.content_analysis && data.content_analysis.primary_subject) {
+        primarySubjects = data.content_analysis.primary_subject;
+    }
+    
+    var contentThemes = 'N/A';
+    if (data.content_themes) {
+        contentThemes = Array.isArray(data.content_themes) ? data.content_themes.join(', ') : data.content_themes;
+    } else if (data.content_analysis && data.content_analysis.theme) {
+        contentThemes = data.content_analysis.theme;
+    }
+    
+    var detectedText = 'N/A';
+    if (data.detected_text) {
+        detectedText = Array.isArray(data.detected_text) ? data.detected_text.join(' | ') : data.detected_text;
+    } else if (data.content_analysis && data.content_analysis.text_elements) {
+        detectedText = Array.isArray(data.content_analysis.text_elements) ? data.content_analysis.text_elements.join(' | ') : data.content_analysis.text_elements;
+    }
+    
+    var visiblePeople = 'N/A';
+    if (data.visible_people) {
+        visiblePeople = Array.isArray(data.visible_people) ? data.visible_people.join(', ') : JSON.stringify(data.visible_people);
+    } else if (data.person_detection) {
+        visiblePeople = JSON.stringify(data.person_detection);
+    }
+    
+    var riskFlags = 'N/A';
+    if (data.risk_flags) {
+        riskFlags = Array.isArray(data.risk_flags) ? data.risk_flags.join(', ') : data.risk_flags;
+    }
+    
+    var confidenceData = data.confidence_scores || data.confidence_overview || {};
+    var confidenceEntries = Object.entries(confidenceData);
+    
+    var confidenceRows = confidenceEntries.length > 0 ? confidenceEntries.map(([key, val]) => {
+        var numericVal = parseFloat(val);
+        if (isNaN(numericVal)) return '';
+        var color = numericVal >= 0.8 ? 'var(--cat1)' : numericVal >= 0.5 ? '#f59e0b' : '#dc2626';
+        return `
+            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                <td style="padding: 0.4rem 0; color: var(--text-muted); text-transform: capitalize;">\${key.replace(/_/g, ' ')}</td>
+                <td style="padding: 0.4rem 0; text-align: right; font-weight: bold; color: \${color}">\${(numericVal * 100).toFixed(0)}%</td>
+            </tr>
+        `;
+    }).join('') : `<tr><td colspan="2" style="padding: 0.4rem 0; color: var(--text-muted); text-align: center;">N/A</td></tr>`;
+    
+    tableWrap.innerHTML = `
+        <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; margin-top: 1rem; font-family: sans-serif;">
+            <h3 style="color: var(--primary); margin-top: 0; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                Vision Analysis Result
+            </h3>
+            
+            <div style="margin-bottom: 1.5rem;">
+                <strong style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">AI Summary</strong>
+                <p style="margin: 0.5rem 0 0 0; line-height: 1.5; color: var(--text-main); font-size: 1rem; background: rgba(255,255,255,0.02); padding: 0.75rem; border-left: 4px solid var(--primary); border-radius: 2px;">
+                    \${summary}
+                </p>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+                <div>
+                    <strong style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">Confidence Overview</strong>
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9rem;">
+                        \${confidenceRows}
+                    </table>
+                </div>
+                
+                <div>
+                    <strong style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">Content & OCR Detection</strong>
+                    <div style="margin-top: 0.5rem; font-size: 0.9rem;">
+                        <div style="margin-bottom: 0.75rem;">
+                            <span style="color: var(--text-muted);">Subjects:</span> <span style="color: var(--text-main);">\${primarySubjects}</span>
+                        </div>
+                        <div style="margin-bottom: 0.75rem;">
+                            <span style="color: var(--text-muted);">Themes:</span> <span style="color: var(--text-main);">\${contentThemes}</span>
+                        </div>
+                        <div style="margin-bottom: 0.75rem;">
+                            <span style="color: var(--text-muted);">Visible People:</span> <span style="color: var(--text-main);">\${visiblePeople}</span>
+                        </div>
+                        <div style="margin-bottom: 0.75rem;">
+                            <span style="color: var(--text-muted);">OCR Text:</span> 
+                            <div style="margin-top: 0.25rem; font-family: monospace; background: var(--bg); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--border); max-height: 80px; overflow-y: auto; color: var(--text-main);">
+                                \${detectedText}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; border-top: 1px solid var(--border); padding-top: 1.5rem;">
+                <div>
+                    <strong style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">Recommended Decision</strong>
+                    <div style="margin-top: 0.5rem; font-size: 1.1rem; font-weight: bold; color: \${recommendedDecision.toLowerCase() === 'approved' ? 'var(--cat1)' : recommendedDecision.toLowerCase() === 'manual_review' ? '#f59e0b' : '#dc2626'}">
+                        \${recommendedDecision.toUpperCase()}
+                    </div>
+                </div>
+                <div>
+                    <strong style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">Decision Reasoning</strong>
+                    <p style="margin: 0.5rem 0 0 0; font-size: 0.9rem; color: var(--text-main); line-height: 1.4;">
+                        \${reasoning}
+                    </p>
+                </div>
+            </div>
+            
+            <details style="cursor: pointer; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+                <summary style="color: var(--primary); font-weight: bold; outline: none;">View Raw JSON Response</summary>
+                <pre style="margin-top: 0.75rem; background: var(--bg); border: 1px solid var(--border); padding: 1rem; border-radius: 6px; overflow-x: auto; font-family: monospace; font-size: 0.85rem; color: var(--text-main); max-height: 400px; overflow-y: auto;">\${JSON.stringify(data, null, 4)}</pre>
+            </details>
+        </div>
+    `;
+}
+
+// ───────────────────────────────────────────────
+//  Stop
+// ───────────────────────────────────────────────
+
+async function stopRun() {
+    if (!currentRunId) return;
+    stopped = true;
+    await fetch(API_BASE + '/stop/' + currentRunId, { method:'POST' });
+    document.getElementById('stop-btn').style.display = 'none';
+    document.getElementById('local-spin').style.display  = 'none';
+}
+
+// ───────────────────────────────────────────────
+//  Table rendering
+// ───────────────────────────────────────────────
+
+function extractPlatform(path) {
+    if (!path) return '-';
+    var parts = path.replace(/\\/g,'/').split('/');
+    var platformKeywords = ['instagram','tiktok','youtube','snapchat','twitter','facebook','x'];
+    for (var i=0;i<parts.length;i++) {
+        if (platformKeywords.indexOf(parts[i].toLowerCase()) !== -1) return parts[i].toLowerCase();
+    }
+    var idx = parts.indexOf('done');
+    if (idx !== -1 && parts.length > idx+2) return parts[idx+2];
+    return '-';
+}
+
+var CAT_LABELS = {
+    1:'Talking Head', 2:'Face + Voice-over', 3:'Face + Music',
+    4:'Voice-over (No Face)', 5:'Music Only'
+};
+
+function getCatLabel(res) {
+    var cat = res.category || 0;
+    if (res.phase_one_label === 'FACE_PRESENT') return 'Face Present';
+    if (res.phase_one_label === 'FACE_POSSIBLE_REVIEW') return 'Face Possible - Review';
+    if (res.phase_one_label === 'NO_FACE') return 'No Face';
+    return CAT_LABELS[cat] || 'Cat ' + cat;
+}
+
+function platformChip(p) {
+    var cls = {tiktok:'plat-tiktok',instagram:'plat-instagram',snapchat:'plat-snapchat',youtube:'plat-youtube',facebook:'plat-facebook'}[p] || 'plat-default';
+    return '<span class="platform-chip ' + cls + '">' + esc(p || '-') + '</span>';
+}
+
+function renderTable(results) {
+    var tbody = document.getElementById('results-body');
+    tbody.innerHTML = '';
+
+    if (!results.length) {
+        tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--text-muted);padding:2.5rem;">No results yet.</td></tr>';
+        return;
+    }
+
+    results.forEach(function(res) {
+        var cat = res.category || 0;
+        var cls = (cat >= 1 && cat <= 5) ? 'bg-cat'+cat : '';
+        var platform  = res.platform || extractPlatform(res.source_video_pcloud);
+        var hasFace   = safeGet(res,'face.has_face',false);
+        var hasSpeech = safeGet(res,'audio.has_speech',false);
+        var lipSync   = safeGet(res,'face.lip_sync_score',null);
+        var gender    = resolveField(res,['face.gender','face_result.gender','gender']);
+        var age       = resolveField(res,['face.age_group','face_result.age_group','age_group']);
+        var hijab     = resolveField(res,['face.hijab','face_result.hijab','hijab']);
+        var lang      = resolveField(res,['audio.language','audio_result.language','language']);
+        var objects   = formatObjects(res);
+        var vidCount  = res.videos_analyzed != null ? res.videos_analyzed : '-';
+
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td style="font-weight:600;">' + esc(res.influencer || '-') + '</td>' +
+            '<td>' + platformChip(platform) + '</td>' +
+            '<td><span class="badge '+cls+'">'+esc(getCatLabel(res))+'</span></td>' +
+            '<td>' + (hasFace   ? '<span style="color:var(--cat1);font-weight:600;">Yes</span>' : '<span style="color:var(--text-muted);">No</span>') + '</td>' +
+            '<td>' + (hasSpeech ? '<span style="color:var(--cat1);font-weight:600;">Yes</span>' : '<span style="color:var(--text-muted);">No</span>') + '</td>' +
+            '<td>' + (lipSync !== null ? Number(lipSync).toFixed(2) : '-') + '</td>' +
+            '<td>' + esc(String(gender)) + '</td>' +
+            '<td>' + esc(String(age)) + '</td>' +
+            '<td>' + esc(String(hijab)) + '</td>' +
+            '<td>' + esc(String(lang)) + '</td>' +
+            '<td style="white-space:normal;max-width:200px;">' + renderTags(objects) + '</td>' +
+            '<td style="text-align:center;">' + esc(String(vidCount)) + '</td>' +
+            '<td><span style="text-transform:capitalize;">' + esc(res.source||'-') + '</span></td>';
+        tbody.appendChild(tr);
+    });
+}
+
+function renderTags(s) {
+    if (!s || s === '-') return '<span style="color:var(--text-muted);">-</span>';
+    return s.split(',').map(function(o){ return '<span class="tag">'+esc(o.trim())+'</span>'; }).join('');
+}
+
+// ───────────────────────────────────────────────
+//  Export CSV
+// ───────────────────────────────────────────────
+
+function csvEsc(v) {
+    var s = String(v == null ? '' : v);
+    return (s.indexOf(',')>-1||s.indexOf('"')>-1||s.indexOf('\n')>-1) ? '"'+s.replace(/"/g,'""')+'"' : s;
+}
+
+function exportCSV() {
+    if (!currentResults.length) return alert('No results to export.');
+    var hdr = ['Influencer','Platform','Category','Category Label','Face','Speech','Lip Sync',
+                'Gender','Age','Hijab','Language','Detected Objects','Videos Analyzed','Source','Video ID'];
+    var rows = currentResults.map(function(r) {
+        var cat = r.category||0;
+        return [
+            r.influencer||'', r.platform||extractPlatform(r.source_video_pcloud),
+            cat, CAT_LABELS[cat]||'',
+            safeGet(r,'face.has_face',''), safeGet(r,'audio.has_speech',''),
+            safeGet(r,'face.lip_sync_score',''),
+            resolveField(r,['face.gender','face_result.gender','gender'],''),
+            resolveField(r,['face.age_group','face_result.age_group','age_group'],''),
+            resolveField(r,['face.hijab','face_result.hijab','hijab'],''),
+            resolveField(r,['audio.language','audio_result.language','language'],''),
+            formatObjects(r), r.videos_analyzed||'', r.source||'', r.video_id||''
+        ].map(csvEsc);
+    });
+    var csv = [hdr.map(csvEsc).join(',')].concat(rows.map(function(r){return r.join(',');})).join('\n');
+    var blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = 'campaign_results.csv';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function exportExcel() {
+    if (!currentRunId) { alert('No batch run to export. Run a batch first.'); return; }
+    window.open(API_BASE + '/results/' + currentRunId + '/excel', '_blank');
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Influencer Voice/Face Classification Task Panel Logic
+// ──────────────────────────────────────────────────────────────────────────────
+
+var ctRunId = null;
+var ctInterval = null;
+
+function toggleCTModeFields() {
+    var mode = document.getElementById('ct-mode').value;
+    document.getElementById('ct-scraping-controls-row').style.display = mode === 'live_scraping' ? 'flex' : 'none';
+    document.getElementById('ct-local-video-row').style.display = mode === 'local_video' ? 'flex' : 'none';
+    document.getElementById('ct-simulation-warning').style.display = mode === 'simulation' ? 'inline' : 'none';
+}
+
+async function runClassificationTask() {
+    var fileInput = document.getElementById('ct-file');
+    var resumeId = document.getElementById('ct-resume-id').value.trim();
+    
+    if (!fileInput.files.length && !resumeId) {
+        showCTError('Please upload an Excel file or provide a Resume Run ID.');
+        return;
+    }
+    
+    var mode = document.getElementById('ct-mode').value;
+    var maxAcc = parseInt(document.getElementById('ct-max-accounts').value) || 0;
+    var batchSz = parseInt(document.getElementById('ct-batch-size').value) || 50;
+    var vids = parseInt(document.getElementById('ct-vids').value) || 3;
+    var delay = parseFloat(document.getElementById('ct-delay').value) || 2.0;
+    var cooldown = parseFloat(document.getElementById('ct-cooldown').value) || 30.0;
+    var platformFilter = document.getElementById('ct-platforms').value;
+    var campaignDecisionFocus = document.getElementById('ct-campaign-focus').value;
+    var localFolder = document.getElementById('ct-local-folder').value.trim();
+    
+    showCTError('');
+    document.getElementById('ct-spin').style.display = 'inline';
+    document.getElementById('ct-run-btn').disabled = true;
+    document.getElementById('ct-download-btn').style.display = 'none';
+    
+    var ctSkipClassified = document.getElementById('ct-skip-classified').checked;
+    var ctRecencyDays = parseInt(document.getElementById('ct-recency-days').value.trim()) || 90;
+    
+    var fd = new FormData();
+    if (fileInput.files.length) {
+        fd.append('file', fileInput.files[0]);
+    }
+    fd.append('max_accounts', maxAcc);
+    fd.append('batch_size', batchSz);
+    fd.append('videos_per_user', vids);
+    fd.append('mode', mode);
+    fd.append('scrape_delay_seconds', delay);
+    fd.append('batch_cooldown_seconds', cooldown);
+    fd.append('campaign_decision_focus', campaignDecisionFocus);
+    fd.append('skip_already_classified', ctSkipClassified);
+    fd.append('classification_recency_days', ctRecencyDays);
+    
+    if (resumeId) fd.append('resume_run_id', resumeId);
+    if (localFolder) fd.append('local_video_folder', localFolder);
+    
+    try {
+        var r = await fetch(API_BASE + '/analyze-classification-task', { method: 'POST', body: fd });
+        var res = await r.json();
+        if (!r.ok) throw new Error(res.detail || 'API error ' + r.status);
+        
+        ctRunId = res.run_id;
+        document.getElementById('ct-status').textContent = 'Processing';
+        document.getElementById('ct-stop-btn').style.display = 'inline-block';
+        
+        // Show progress bar
+        document.getElementById('ct-progress-wrap').style.display = 'block';
+        updateCTProgress(0, res.total_accounts, 'Initializing...');
+        
+        // Clear preview table
+        document.getElementById('ct-results-body').innerHTML = 
+            '<tr><td colspan="15" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Initializing run...</td></tr>';
+            
+        pollCTProgress();
+    } catch(e) {
+        showCTError(e.message);
+        document.getElementById('ct-spin').style.display = 'none';
+        document.getElementById('ct-run-btn').disabled = false;
+    }
+}
+
+function showCTError(msg) {
+    var errBanner = document.getElementById('ct-error');
+    errBanner.textContent = msg;
+    errBanner.style.display = msg ? 'block' : 'none';
+}
+
+function updateCTProgress(processed, total, sub) {
+    var pct = total > 0 ? Math.round(processed / total * 100) : 0;
+    document.getElementById('ct-progress-fill').style.width = pct + '%';
+    document.getElementById('ct-progress-text').textContent = processed + ' / ' + total;
+    if (sub !== undefined) document.getElementById('ct-progress-sub').textContent = sub;
+}
+
+function pollCTProgress() {
+    if (ctInterval) clearInterval(ctInterval);
+    
+    var retryCount = 0;
+    var maxRetries = 5;
+    
+    ctInterval = setInterval(async function() {
+        try {
+            console.log('Polling classification task status: URL = ' + API_BASE + '/classification-task-status/' + ctRunId + ', run_id = ' + ctRunId);
+            var prog;
+            try {
+                prog = await apiCall('/classification-task-status/' + ctRunId);
+                retryCount = 0; // reset retry counter on success
+            } catch (apiErr) {
+                retryCount++;
+                if (retryCount >= maxRetries) {
+                    throw apiErr;
+                }
+                console.warn('Temporary status polling error (retry ' + retryCount + '/' + maxRetries + '): ' + apiErr.message);
+                document.getElementById('ct-status').textContent = 'RETRYING (' + retryCount + '/' + maxRetries + ')';
+                return;
+            }
+            
+            if (prog.status === 'UNKNOWN') {
+                document.getElementById('ct-status').textContent = 'INITIALIZING';
+                updateCTProgress(0, 0, 'Waiting for run initialization...');
+                return;
+            }
+            
+            document.getElementById('ct-status').textContent = prog.status.toUpperCase();
+            document.getElementById('ct-processed').textContent = (prog.processed_accounts || 0) + ' / ' + (prog.total_accounts || 0);
+            
+            var subText = 'Current: @' + (prog.current_username || 'none') + ' (' + (prog.current_platform || '-') + ')';
+            if (prog.rate_limit_count > 0) {
+                subText += ' | Rate Limits: ' + prog.rate_limit_count;
+            }
+            if (prog.estimated_remaining_time > 0) {
+                subText += ' | ETA: ' + Math.ceil(prog.estimated_remaining_time / 60) + ' min';
+            }
+            
+            updateCTProgress(prog.processed_accounts, prog.total_accounts, subText);
+            
+            // Show/hide warning banner (running without cookies)
+            var warningText = prog.warning || '';
+            if (prog.effective_auth_mode === 'anonymous') {
+                warningText = "Running in anonymous scraping mode.";
+                if (prog.status === 'SCRAPER_BLOCKED_ANON') {
+                    warningText = "Anonymous Instagram scraping did not retrieve videos for the initial accounts. The run was stopped to avoid producing unusable results. You can retry later, switch to session mode, or test with a smaller sample.";
+                } else if ((prog.anon_blocked_count || 0) > 0 || prog.auth_required) {
+                    warningText = "Anonymous scraping was blocked for some accounts. The run will continue. To improve coverage, optionally configure CHROME_USER_DATA.";
+                }
+            }
+            
+            if (warningText) {
+                document.getElementById('ct-cookie-warning-banner').style.display = 'block';
+                document.getElementById('ct-cookie-warning-text').textContent = warningText;
+            } else {
+                document.getElementById('ct-cookie-warning-banner').style.display = 'none';
+            }
+
+            // Show/hide auth banner
+            if (prog.auth_required && prog.effective_auth_mode === 'session') {
+                document.getElementById('ct-auth-banner').style.display = 'block';
+                document.getElementById('ct-auth-last-error').textContent = prog.last_auth_error || 'Instagram login/session required or expired.';
+                document.getElementById('ct-auth-consecutive-failures').textContent = prog.consecutive_auth_failures || 0;
+                document.getElementById('ct-auth-login-required-count').textContent = prog.login_required_count || 0;
+                document.getElementById('ct-auth-run-id').textContent = ctRunId || prog.run_id || '';
+            } else {
+                document.getElementById('ct-auth-banner').style.display = 'none';
+            }
+
+            // Update metrics panel from row-derived counters (source of truth)
+            document.getElementById('ct-accepted').textContent = prog.accepted_count || 0;
+            document.getElementById('ct-rejected').textContent = (prog.rejected_count || 0) + ' / ' + (prog.rejected_failed_count || 0);
+            document.getElementById('ct-manual-review').textContent = prog.manual_review_count || 0;
+            document.getElementById('ct-processed').textContent = (prog.processed_accounts || 0) + ' / ' + (prog.total_accounts || 0);
+            
+            if (prog.results && prog.results.length > 0) {
+                renderCTTable(prog.results);
+            }
+
+            // Periodically check if there are results to render or if finished
+            if (prog.done || prog.status === 'completed' || prog.status === 'failed' || prog.status === 'SCRAPER_BLOCKED_ANON') {
+                clearInterval(ctInterval);
+                document.getElementById('ct-spin').style.display = 'none';
+                document.getElementById('ct-run-btn').disabled = false;
+                document.getElementById('ct-stop-btn').style.display = 'none';
+                
+                if (prog.status === 'completed') {
+                    document.getElementById('ct-status').textContent = 'COMPLETED';
+                    // Show download button
+                    var dlBtn = document.getElementById('ct-download-btn');
+                    dlBtn.style.display = 'inline-block';
+                } else if (prog.status === 'failed') {
+                    showCTError('Task run failed: ' + (prog.scrape_error || 'unknown error'));
+                } else if (prog.status === 'SCRAPER_BLOCKED_ANON') {
+                    document.getElementById('ct-status').textContent = 'BLOCKED (ANON SCRAPER FAILED)';
+                    var dlBtn = document.getElementById('ct-download-btn');
+                    dlBtn.style.display = 'inline-block';
+                }
+                
+                // Final fetch of results to populate table
+                fetchCTTablePreview();
+            }
+        } catch(e) {
+            clearInterval(ctInterval);
+            showCTError('Error polling status: ' + e.message);
+            document.getElementById('ct-spin').style.display = 'none';
+            document.getElementById('ct-run-btn').disabled = false;
+            document.getElementById('ct-stop-btn').style.display = 'none';
+        }
+    }, 1500);
+}
+
+async function stopClassificationTask() {
+    if (!ctRunId) return;
+    try {
+        await fetch(API_BASE + '/classification-task-stop/' + ctRunId, { method: 'POST' });
+        document.getElementById('ct-status').textContent = 'Stopping';
+    } catch(e) {
+        showCTError('Failed to stop run: ' + e.message);
+    }
+}
+
+async function fetchCTTablePreview() {
+    if (!ctRunId) return;
+    try {
+        var r = await fetch(API_BASE + '/classification-task-status/' + ctRunId);
+        var prog = await r.json();
+        
+        // Show/hide warning banner (running without cookies)
+        var warningText = prog.warning || '';
+        if (prog.effective_auth_mode === 'anonymous') {
+            warningText = "Running in anonymous scraping mode.";
+            if (prog.status === 'SCRAPER_BLOCKED_ANON') {
+                warningText = "Anonymous Instagram scraping did not retrieve videos for the initial accounts. The run was stopped to avoid producing unusable results. You can retry later, switch to session mode, or test with a smaller sample.";
+            } else if ((prog.anon_blocked_count || 0) > 0 || prog.auth_required) {
+                warningText = "Anonymous scraping was blocked for some accounts. The run will continue. To improve coverage, optionally configure CHROME_USER_DATA.";
+            }
+        }
+
+        if (prog.status) {
+            if (prog.status === 'completed') {
+                document.getElementById('ct-status').textContent = 'COMPLETED';
+            } else if (prog.status === 'paused_auth_required' || prog.status === 'PAUSED_AUTH_REQUIRED') {
+                document.getElementById('ct-status').textContent = 'PAUSED (AUTH REQUIRED)';
+            } else if (prog.status === 'SCRAPER_BLOCKED_ANON') {
+                document.getElementById('ct-status').textContent = 'BLOCKED (ANON SCRAPER FAILED)';
+            } else {
+                document.getElementById('ct-status').textContent = prog.status.toUpperCase();
+            }
+        }
+        
+        if (warningText) {
+            document.getElementById('ct-cookie-warning-banner').style.display = 'block';
+            document.getElementById('ct-cookie-warning-text').textContent = warningText;
+        } else {
+            document.getElementById('ct-cookie-warning-banner').style.display = 'none';
+        }
+
+        // Show/hide auth banner
+        if (prog.auth_required && prog.effective_auth_mode === 'session') {
+            document.getElementById('ct-auth-banner').style.display = 'block';
+            document.getElementById('ct-auth-last-error').textContent = prog.last_auth_error || 'Instagram login/session required or expired.';
+            document.getElementById('ct-auth-consecutive-failures').textContent = prog.consecutive_auth_failures || 0;
+            document.getElementById('ct-auth-login-required-count').textContent = prog.login_required_count || 0;
+            document.getElementById('ct-auth-run-id').textContent = ctRunId || prog.run_id || '';
+        } else {
+            document.getElementById('ct-auth-banner').style.display = 'none';
+        }
+
+        // Update metrics panel from row-derived counters (source of truth)
+        document.getElementById('ct-accepted').textContent = prog.accepted_count || 0;
+        document.getElementById('ct-rejected').textContent = (prog.rejected_count || 0) + ' / ' + (prog.rejected_failed_count || 0);
+        document.getElementById('ct-manual-review').textContent = prog.manual_review_count || 0;
+        document.getElementById('ct-processed').textContent = (prog.processed_accounts || 0) + ' / ' + (prog.total_accounts || 0);
+        
+        if (prog.results && prog.results.length > 0) {
+            renderCTTable(prog.results);
+        }
+    } catch(e) {
+        console.error(e);
+    }
+}
+
+function getStatusBadgeHtml(val) {
+    if (!val || val === '-') return '-';
+    var cleanVal = String(val).trim().toUpperCase();
+    var className = 'status-' + cleanVal.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return '<span class="badge ' + className + '">' + esc(val) + '</span>';
+}
+
+function renderCTTable(results) {
+    var tbody = document.getElementById('ct-results-body');
+    tbody.innerHTML = '';
+    
+    if (!results.length) {
+        tbody.innerHTML = '<tr><td colspan="15" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">No results in this run yet.</td></tr>';
+        return;
+    }
+    
+    results.forEach(function(r) {
+        var tr = document.createElement('tr');
+        
+        var badgeCls = 'bg-fail-red';
+        if (r.final_classification === 'ACCEPTED') badgeCls = 'bg-cat1';
+        else if (r.final_classification === 'MANUAL_REVIEW') badgeCls = 'bg-fail-amber';
+        
+        var scoreVal = '-';
+        if (r.final_score !== undefined && r.final_score !== null) {
+            scoreVal = Number(r.final_score).toFixed(3);
+        }
+        
+        var profileUrl = r.profile_url || '';
+        var isCdnUrl = profileUrl.includes('fbcdn.net') || profileUrl.includes('tiktokcdn.com') || profileUrl.includes('amazonaws.com') || profileUrl.includes('pcloud') || profileUrl.includes('signature=') || profileUrl.includes('expires=');
+        var profileLinkHtml = '-';
+        if (profileUrl && !isCdnUrl) {
+            profileLinkHtml = '<a href="' + esc(profileUrl) + '" target="_blank" style="color:var(--primary);text-decoration:underline;">View \u2197</a>';
+        }
+
+        tr.innerHTML = 
+            '<td>' + platformChip(r.platform) + '</td>' +
+            '<td style="font-weight:600;">' + esc(r.username || '-') + '</td>' +
+            '<td>' + profileLinkHtml + '</td>' +
+            '<td>' + esc(r.campaign_decision_focus || 'BALANCED') + '</td>' +
+            '<td><span class="badge" style="background:#4b5563;">' + esc(r.scrape_status || '-') + '</span></td>' +
+            '<td>' + esc(r.scrape_failure_reason || '-') + '</td>' +
+            '<td>' + getStatusBadgeHtml(r.face_status) + '</td>' +
+            '<td>' + getStatusBadgeHtml(r.voice_status) + '</td>' +
+            '<td>' + getStatusBadgeHtml(r.audio_classification) + '</td>' +
+            '<td>' + getStatusBadgeHtml(r.audio_validation_status) + '</td>' +
+            '<td>' + esc(scoreVal) + '</td>' +
+            '<td>' + getStatusBadgeHtml(r.decision_confidence) + '</td>' +
+            '<td><span class="badge ' + badgeCls + '">' + esc(r.final_classification || '-') + '</span></td>' +
+            '<td class="reason-cell">' + esc(r.policy_reason || '-') + '</td>' +
+            '<td class="reason-cell">' + esc(r.review_reason || '-') + '</td>';
+            
+        tbody.appendChild(tr);
+    });
+}
+
+function downloadCTResults() {
+    if (!ctRunId) return;
+    window.open(API_BASE + '/classification-task-download/' + ctRunId, '_blank');
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Campaign Compliance & Evaluation Logic
+// ──────────────────────────────────────────────────────────────────────────────
+
+async function runCampaignEvaluation() {
+    var briefTextVal = document.getElementById('campaignBriefText').value.trim();
+    var briefFileInput = document.getElementById('campaignBriefFile');
+    var refFileInput = document.getElementById('referenceVideoFile');
+    var candFileInput = document.getElementById('candidateVideoFile');
+    
+    var errorDiv = document.getElementById('campaignEvaluationError');
+    var statusSpan = document.getElementById('campaignEvaluationStatus');
+    var runBtn = document.getElementById('runCampaignEvaluationBtn');
+    var resultsDiv = document.getElementById('campaignEvaluationResults');
+    
+    // Reset states
+    errorDiv.style.display = 'none';
+    errorDiv.textContent = '';
+    resultsDiv.style.display = 'none';
+    resultsDiv.innerHTML = '';
+    
+    // Validation
+    if (!briefTextVal && !briefFileInput.files.length) {
+        errorDiv.textContent = 'Error: Please paste a campaign brief or upload a brief file.';
+        errorDiv.style.display = 'block';
+        return;
+    }
+    
+    if (!candFileInput.files.length) {
+        errorDiv.textContent = 'Error: Please select at least one candidate video file.';
+        errorDiv.style.display = 'block';
+        return;
+    }
+    
+    // Set UI to loading state
+    runBtn.disabled = true;
+    statusSpan.style.display = 'inline';
+    
+    var fd = new FormData();
+    
+    // Add brief text or brief file
+    if (briefTextVal) {
+        fd.append('campaign_brief_text', briefTextVal);
+    }
+    if (briefFileInput.files.length) {
+        fd.append('campaign_brief_file', briefFileInput.files[0]);
+    }
+    
+    // Add reference video
+    if (refFileInput.files.length) {
+        fd.append('reference_video', refFileInput.files[0]);
+    }
+    
+    // Add candidates
+    for (var i = 0; i < candFileInput.files.length; i++) {
+        fd.append('candidate_videos', candFileInput.files[i]);
+    }
+    
+    // Parameters matching standard execution in api.py
+    fd.append('save_json', 'true');
+    fd.append('save_excel', 'false');
+    fd.append('optimize_brief', 'true');
+    fd.append('brief_evaluation_mode', 'raw_with_optimized_metadata');
+    
+    try {
+        var res = await fetch(API_BASE + '/analyze-campaign-videos-upload', {
+            method: 'POST',
+            body: fd
+        });
+        
+        var data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.detail || 'API error ' + res.status);
+        }
+        
+        renderCampaignEvaluationResults(data);
+    } catch (e) {
+        errorDiv.textContent = 'Failed to evaluate campaign: ' + e.message;
+        errorDiv.style.display = 'block';
+    } finally {
+        runBtn.disabled = false;
+        statusSpan.style.display = 'none';
+    }
+}
+
+function renderCampaignEvaluationResults(report) {
+    var container = document.getElementById('campaignEvaluationResults');
+    container.style.display = 'block';
+    
+    var html = '';
+    
+    // Overall Report Metrics Grid
+    html += '<div class="metrics-grid">';
+    
+    // Best candidate
+    var best = report.best_candidate_overall || 'N/A';
+    if (best && best !== 'N/A' && (best.indexOf('/') > -1 || best.indexOf('\\') > -1)) {
+        best = best.replace(/\\/g, '/').split('/').pop();
+    }
+    html += '<div class="metric-card" style="border-left-color: var(--cat3);">';
+    html += '  <div class="metric-label">Best Candidate</div>';
+    html += '  <div class="metric-value" style="font-size: 1.25rem; word-break: break-all;">' + esc(best) + '</div>';
+    html += '</div>';
+    
+    // Total candidates
+    html += '<div class="metric-card" style="border-left-color: var(--cat2);">';
+    html += '  <div class="metric-label">Total Evaluated</div>';
+    html += '  <div class="metric-value">' + esc(report.total_candidates ?? 0) + '</div>';
+    html += '</div>';
+    
+    // Brand & Aliases
+    var brandName = (report.campaign_brief_structured_json && report.campaign_brief_structured_json.brand) || 'N/A';
+    var aliases = report.brand_aliases_used ? Object.values(report.brand_aliases_used).flat() : [];
+    html += '<div class="metric-card" style="border-left-color: var(--cat1);">';
+    html += '  <div class="metric-label">Brand &amp; Aliases</div>';
+    html += '  <div class="metric-value" style="font-size: 1.15rem; word-break: break-all;">' + esc(brandName) + (aliases.length ? ' (' + esc(aliases.join(', ')) + ')' : '') + '</div>';
+    html += '</div>';
+    
+    html += '</div>'; // close metrics-grid
+    
+    // Warnings if any
+    if (report.warnings && report.warnings.length) {
+        html += '<div class="warning-banner" style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.5rem; color: #fbbf24; font-size: 0.9rem;">';
+        html += '  <strong>Warnings:</strong>';
+        html += '  <ul style="margin: 0.5rem 0 0 1.25rem; padding: 0;">';
+        report.warnings.forEach(function(w) {
+            html += '    <li>' + esc(w) + '</li>';
+        });
+        html += '  </ul>';
+        html += '</div>';
+    }
+    
+    // Detailed Candidate Cards
+    if (report.results && report.results.length) {
+        html += '<h3 style="margin: 1.5rem 0 1rem 0; color: var(--primary);">Candidate Evaluations</h3>';
+        
+        var cleanList = function(arr) {
+            return (arr || []).map(function(x) {
+                if (x && typeof x === 'object') {
+                    return x.label || x.text || '';
+                }
+                return String(x || '').trim();
+            }).filter(function(x) {
+                return x.length > 0;
+            });
+        };
+
+        report.results.forEach(function(cand, idx) {
+            var candName = cand.candidate_video || 'Candidate ' + (idx + 1);
+            if (candName.indexOf('/') > -1 || candName.indexOf('\\') > -1) {
+                candName = candName.replace(/\\/g, '/').split('/').pop();
+            }
+            
+            // Decision classes
+            var decisionBadgeColor = '#6b7280'; // gray
+            var decision = (cand.decision || '').toUpperCase();
+            if (decision === 'APPROVED' || decision === 'ACCEPTED') {
+                decisionBadgeColor = 'var(--cat1)'; // green
+            } else if (decision === 'REJECTED') {
+                decisionBadgeColor = '#dc2626'; // red
+            } else {
+                decisionBadgeColor = 'var(--cat4)'; // orange/amber
+            }
+            
+            html += '<div class="controls" style="margin-bottom: 1.5rem; background: var(--surface);">';
+            
+            // Header row for card
+            html += '  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">';
+            html += '    <span style="font-weight: 700; font-size: 1.1rem; color: var(--text-main);">' + esc(candName) + '</span>';
+            html += '    <div style="display: flex; align-items: center; gap: 0.75rem;">';
+            html += '      <span style="font-size: 0.85rem; color: var(--text-muted);">Score: <strong style="color: var(--text-main); font-size: 1rem;">' + esc(cand.final_score ?? 0) + '</strong>/100</span>';
+            html += '      <span class="badge" style="background: ' + decisionBadgeColor + '; padding: 0.3rem 0.8rem; font-size: 0.75rem;">' + esc(decision) + '</span>';
+            html += '    </div>';
+            html += '  </div>';
+            
+            // Final decision reason (e.g. summary or final score explanation)
+            if (cand.summary) {
+                html += '  <div style="margin-bottom: 1rem; font-style: italic; font-size: 0.9rem; color: var(--text-main); line-height: 1.4; background: rgba(255,255,255,0.02); padding: 0.5rem; border-left: 3px solid var(--primary); border-radius: 2px;">' + esc(cand.summary) + '</div>';
+            }
+            
+            // Grid for Details
+            html += '  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; margin-bottom: 1rem;">';
+            
+            // Left Column: Reasons & Similarity Info & Brand Evidence
+            html += '    <div>';
+            html += '      <strong style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase;">Evaluation Reasons</strong>';
+            html += '      <div style="margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem;">';
+            
+            var reasonsClean = cleanList(cand.decision_reasons);
+            if (reasonsClean.length) {
+                cand.decision_reasons.forEach(function(reason) {
+                    var rText = typeof reason === 'string' ? reason : (reason.label || reason.text || '');
+                    if (!rText || String(rText).trim().length === 0) return;
+                    
+                    var rType = typeof reason === 'object' ? (reason.type || 'info') : 'info';
+                    var dotColor = 'var(--text-muted)';
+                    if (rType === 'positive') dotColor = 'var(--cat1)';
+                    else if (rType === 'negative') dotColor = '#dc2626';
+                    
+                    html += '        <div style="font-size: 0.85rem; display: flex; align-items: flex-start; gap: 0.5rem;">';
+                    html += '          <span style="color: ' + dotColor + '; font-size: 1rem; line-height: 1;">•</span>';
+                    html += '          <span style="color: var(--text-main);">' + esc(rText) + '</span>';
+                    html += '        </div>';
+                });
+            } else {
+                html += '        <span style="font-size: 0.85rem; color: var(--text-muted);">No detailed reasons returned.</span>';
+            }
+            html += '      </div>';
+            
+            // Brand Evidence Section
+            var filenameBrandMatch = false;
+            var allAliases = [];
+            if (cand.brand_aliases) {
+                for (var k in cand.brand_aliases) {
+                    allAliases = allAliases.concat(cand.brand_aliases[k]);
+                }
+            }
+            if (report.brand_aliases_used) {
+                for (var k in report.brand_aliases_used) {
+                    allAliases = allAliases.concat(report.brand_aliases_used[k]);
+                }
+            }
+            allAliases.push(brandName);
+            allAliases = Array.from(new Set(allAliases.map(function(a){ return String(a || '').trim().toLowerCase(); }).filter(function(a){ return a.length > 0; })));
+            
+            var matchedFilenameAlias = '';
+            for (var i = 0; i < allAliases.length; i++) {
+                var a = allAliases[i];
+                if (candName.toLowerCase().indexOf(a) !== -1) {
+                    filenameBrandMatch = true;
+                    matchedFilenameAlias = a;
+                    break;
+                }
+            }
+            
+            html += '      <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">';
+            html += '        <strong style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase;">Brand Evidence</strong>';
+            html += '        <div style="margin-top: 0.5rem; display: grid; grid-template-columns: 140px 1fr; gap: 0.35rem 0.75rem; font-size: 0.85rem;">';
+            
+            if (cand.required_mentions && cand.required_mentions.length) {
+                html += '          <span style="color: var(--text-muted);">Required Mentions:</span><span style="color: var(--text-main);">' + esc(cand.required_mentions.join(', ')) + '</span>';
+            }
+            if (cand.matched_campaign_mentions && cand.matched_campaign_mentions.length) {
+                html += '          <span style="color: var(--text-muted);">Matched Camp. Mentions:</span><span style="color: var(--text-main); font-weight: 500;">' + esc(cand.matched_campaign_mentions.join(', ')) + '</span>';
+            }
+            if (cand.campaign_mention_detected) {
+                var cMentionText = 'Yes (Score: ' + cand.campaign_mention_score + ', Sources: ' + (cleanList(cand.mention_match_sources).join(', ') || 'none') + ')';
+                html += '          <span style="color: var(--text-muted);">Campaign Mention:</span><span style="color: var(--cat1); font-weight: 600;">' + esc(cMentionText) + '</span>';
+            }
+
+            var brandAliasesText = aliases.length ? aliases.join(', ') : 'None';
+            html += '          <span style="color: var(--text-muted);">Brand Aliases:</span><span style="color: var(--text-main);">' + esc(brandAliasesText) + '</span>';
+            
+            var matchedAliasesText = cleanList(cand.matched_brand_aliases).join(', ') || 'None';
+            html += '          <span style="color: var(--text-muted);">Matched Aliases:</span><span style="color: var(--text-main); font-weight: 500;">' + esc(matchedAliasesText) + '</span>';
+            
+            var mentionText = cand.brand_mention_detected ? 'Yes (Sources: ' + (cleanList(cand.mention_sources).join(', ') || 'unknown') + ')' : 'No';
+            html += '          <span style="color: var(--text-muted);">Brand Mentions:</span><span style="color: var(--text-main); font-weight: 600;">' + esc(mentionText) + '</span>';
+            
+            var hashtagsList = [];
+            var detectedMentions = cand.detected_mentions || [];
+            detectedMentions.forEach(function(m) {
+                if (m && String(m).indexOf('#') === 0) hashtagsList.push(m);
+            });
+            var keywords = cand.campaign_keywords_detected || [];
+            keywords.forEach(function(k) {
+                if (k && String(k).indexOf('#') === 0 && hashtagsList.indexOf(k) === -1) hashtagsList.push(k);
+            });
+            var hashtagRegex = /#\w+/g;
+            var tMatch = (cand.transcript_text || '').match(hashtagRegex) || [];
+            var oMatch = (cand.ocr_text || '').match(hashtagRegex) || [];
+            tMatch.concat(oMatch).forEach(function(h) {
+                if (h && hashtagsList.indexOf(h) === -1) hashtagsList.push(h);
+            });
+            var hashtagsText = hashtagsList.length ? hashtagsList.join(', ') : 'None detected';
+            html += '          <span style="color: var(--text-muted);">Hashtags:</span><span style="color: var(--text-main);">' + esc(hashtagsText) + '</span>';
+            
+            var ocrMatchesText = cleanList(cand.ocr_matches).join(', ') || 'None';
+            html += '          <span style="color: var(--text-muted);">OCR Matches:</span><span style="color: var(--text-main);">' + esc(ocrMatchesText) + '</span>';
+            
+            var txMatchesText = cleanList(cand.transcript_matches).join(', ') || 'None';
+            html += '          <span style="color: var(--text-muted);">Transcript Matches:</span><span style="color: var(--text-main);">' + esc(txMatchesText) + '</span>';
+            
+            var filenameMatchText = filenameBrandMatch ? 'Yes (Matched: "' + matchedFilenameAlias + '")' : 'No';
+            html += '          <span style="color: var(--text-muted);">Filename Match:</span><span style="color: var(--text-main);">' + esc(filenameMatchText) + '</span>';
+            html += '        </div>';
+            html += '      </div>';
+
+            // Similarity details
+            if (cand.reference_similarity_available) {
+                var overallMatch = cand.reference_similarity_score ?? cand.reference_similarity ?? 0;
+                var visualStyle = cand.visual_style_match ?? cand.visual_similarity ?? 'N/A';
+                var pacing = cand.pacing_match ?? cand.pacing_similarity ?? 'N/A';
+                var composition = cand.composition_match ?? cand.composition_similarity ?? 'N/A';
+                
+                html += '      <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">';
+                html += '        <strong style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase;">Reference Video Similarity</strong>';
+                html += '        <div style="font-size: 0.85rem; margin-top: 0.35rem; display: grid; grid-template-columns: 140px 1fr; gap: 0.25rem 0.75rem;">';
+                html += '          <span style="color: var(--text-muted);">Overall Match:</span><strong>' + esc(overallMatch) + '%</strong>';
+                html += '          <span style="color: var(--text-muted);">Visual Style:</span><span>' + esc(visualStyle) + (cand.reference_visual_style_score !== undefined ? ' (' + esc(cand.reference_visual_style_score) + '%)' : '') + '</span>';
+                html += '          <span style="color: var(--text-muted);">Pacing:</span><span>' + esc(pacing) + (cand.pacing_similarity_score !== undefined ? ' (' + esc(cand.pacing_similarity_score) + '%)' : '') + '</span>';
+                html += '          <span style="color: var(--text-muted);">Composition:</span><span>' + esc(composition) + (cand.composition_similarity_score !== undefined ? ' (' + esc(cand.composition_similarity_score) + '%)' : '') + '</span>';
+                html += '        </div>';
+                html += '      </div>';
+            }
+            html += '    </div>';
+            
+            // Right Column: Requirements Coverage
+            html += '    <div>';
+            
+            // Talking points
+            html += '      <strong style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase;">Required Talking Points</strong>';
+            html += '      <div style="margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.45rem;">';
+            
+            var tpCoverage = cand.talking_point_coverage || [];
+            if (!tpCoverage.length) {
+                tpCoverage = [];
+                (cand.required_points_covered || []).forEach(function(pt) {
+                    tpCoverage.push({ label: pt, status: 'covered', match_source: 'unknown', matched_text: '' });
+                });
+                (cand.missing_required_points || []).forEach(function(pt) {
+                    tpCoverage.push({ label: pt, status: 'missing', match_source: 'none', matched_text: '' });
+                });
+            }
+            
+            // Filter out brand_mention since it is handled in Brand Evidence
+            tpCoverage = tpCoverage.filter(function(tp) {
+                return tp.id !== 'brand_mention' && tp.category !== 'forbidden/off-brief claims';
+            });
+            
+            if (tpCoverage.length === 0) {
+                html += '        <span style="font-size: 0.85rem; color: var(--text-muted);">No required talking points specified.</span>';
+            } else {
+                tpCoverage.forEach(function(tp) {
+                    var statusIcon = '❌';
+                    var statusColor = '#dc2626';
+                    var textStyle = 'color: var(--text-muted); text-decoration: line-through;';
+                    if (tp.status === 'covered') {
+                        statusIcon = '✔';
+                        statusColor = 'var(--cat1)';
+                        textStyle = 'color: var(--text-main);';
+                    } else if (tp.status === 'partial') {
+                        statusIcon = '⚠';
+                        statusColor = '#f59e0b';
+                        textStyle = 'color: var(--text-main); font-weight: 500;';
+                    }
+                    
+                    html += '        <div style="font-size: 0.85rem;">';
+                    html += '          <div style="display: flex; align-items: flex-start; gap: 0.5rem; ' + textStyle + '">';
+                    html += '            <span style="color: ' + statusColor + '; font-weight: bold;">' + statusIcon + '</span>';
+                    html += '            <span>' + esc(tp.label) + '</span>';
+                    html += '          </div>';
+                    
+                    if ((tp.status === 'covered' || tp.status === 'partial') && tp.matched_text) {
+                        var sourceLabel = tp.match_source ? ' (via ' + tp.match_source + ')' : '';
+                        html += '          <div style="margin-left: 1.5rem; font-size: 0.75rem; color: var(--text-muted); font-style: italic; background: rgba(255, 255, 255, 0.05); padding: 0.2rem 0.4rem; border-radius: 4px; display: inline-block; word-break: break-all;">';
+                        html += '            Evidence' + sourceLabel + ': "' + esc(tp.matched_text) + '"';
+                        html += '          </div>';
+                    }
+                    html += '        </div>';
+                });
+            }
+            html += '      </div>';
+            
+            // Forbidden points
+            var forbiddenList = cand.forbidden_claims || [];
+            var forbiddenCoverage = [];
+            if (cand.talking_point_coverage) {
+                forbiddenCoverage = cand.talking_point_coverage.filter(function(tp) {
+                    return tp.category === 'forbidden/off-brief claims';
+                });
+            }
+            if (forbiddenCoverage.length === 0 && forbiddenList.length > 0) {
+                var detectedClaims = cand.forbidden_claims_detected || cand.detected_forbidden_claims || [];
+                forbiddenList.forEach(function(claim) {
+                    var isDet = detectedClaims.includes(claim);
+                    forbiddenCoverage.push({
+                        label: claim,
+                        status: isDet ? 'covered' : 'missing',
+                        matched_text: isDet ? (cand.off_brief_notes ? cand.off_brief_notes.join(', ') : 'Mentioned in video') : ''
+                    });
+                });
+            }
+            
+            if (forbiddenCoverage.length) {
+                html += '      <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">';
+                html += '        <strong style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase;">Forbidden Claims Check</strong>';
+                html += '        <div style="margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem;">';
+                
+                var hasDetectedForbidden = false;
+                forbiddenCoverage.forEach(function(claim) {
+                    if (claim.status === 'covered' || claim.status === 'partial') {
+                        hasDetectedForbidden = true;
+                        html += '        <div style="font-size: 0.85rem; color: #dc2626; font-weight: 600; margin-bottom: 0.25rem;">';
+                        html += '          <div style="display: flex; align-items: flex-start; gap: 0.5rem;">';
+                        html += '            <span>⚠</span>';
+                        html += '            <span>DETECTED: ' + esc(claim.label) + '</span>';
+                        html += '          </div>';
+                        if (claim.matched_text) {
+                            html += '          <div style="margin-left: 1.5rem; font-size: 0.75rem; color: var(--text-muted); font-style: italic; background: rgba(220, 38, 38, 0.05); padding: 0.2rem 0.4rem; border-radius: 4px; display: inline-block;">';
+                            html += '            Evidence: "' + esc(claim.matched_text) + '"';
+                            html += '          </div>';
+                        }
+                        html += '        </div>';
+                    }
+                });
+                
+                if (!hasDetectedForbidden) {
+                    html += '        <div style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; color: var(--cat1);">';
+                    html += '          <span>✔</span>';
+                    html += '          <span>no forbidden claims detected</span>';
+                    html += '        </div>';
+                }
+                html += '        </div>';
+                html += '      </div>';
+            }
+            
+            html += '    </div>';
+            html += '  </div>'; // close grid
+            
+            // Collapsible Details for Transcripts
+            html += '  <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">';
+            html += '    <details style="cursor: pointer; font-size: 0.9rem; color: var(--primary); font-weight: 500;">';
+            html += '      <summary style="outline: none;">View Transcripts &amp; Detailed Evidence</summary>';
+            html += '      <div style="cursor: default; font-weight: normal; color: var(--text-main); margin-top: 0.75rem; display: flex; flex-direction: column; gap: 1rem;">';
+            
+            // Candidate transcript
+            var tx = cand.transcript_text || 'No transcript available.';
+            html += '        <div>';
+            html += '          <strong style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.25rem;">Candidate Video Transcript</strong>';
+            html += '          <p style="margin: 0; font-size: 0.875rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; white-space: pre-wrap; max-height: 200px; overflow-y: auto;">' + esc(tx) + '</p>';
+            html += '        </div>';
+            
+            // OCR / Visual Text
+            var ocrLines = cleanList(cand.raw_onscreen_texts || cand.onscreen_texts || []);
+            html += '        <div>';
+            html += '          <strong style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.25rem;">OCR / Visual Text</strong>';
+            if (ocrLines.length) {
+                html += '          <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.875rem; max-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; padding-top: 0.5rem; padding-bottom: 0.5rem;">';
+                ocrLines.forEach(function(line) {
+                    html += '            <li style="margin-bottom: 0.25rem; color: var(--text-main);">' + esc(line) + '</li>';
+                });
+                html += '          </ul>';
+            } else {
+                html += '          <p style="margin: 0; font-size: 0.875rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; color: var(--text-muted);">No OCR text detected.</p>';
+            }
+            html += '        </div>';
+            
+            // Mentions and Placement highlights
+            var derivedPlacement = 'post';
+            var nameLower = candName.toLowerCase();
+            if (nameLower.indexOf('story') !== -1) derivedPlacement = 'story';
+            else if (nameLower.indexOf('reels') !== -1 || nameLower.indexOf('reel') !== -1) derivedPlacement = 'reels';
+            else if (nameLower.indexOf('highlight') !== -1) derivedPlacement = 'highlights';
+            
+            var placement = cand.platform_placement || derivedPlacement;
+            var handles = (cand.detected_mentions || []).filter(function(h) {
+                return h && String(h).indexOf('@') === 0;
+            });
+            var highlightMentions = cand.highlight_mentions || (placement === 'highlights' ? handles : []);
+            var storyMentions = cand.story_mentions || (placement === 'story' ? handles : []);
+            
+            html += '        <div>';
+            html += '          <strong style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.25rem;">Mentions &amp; Placement Highlights</strong>';
+            html += '          <div style="font-size: 0.875rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; display: grid; grid-template-columns: 180px 1fr; gap: 0.35rem 1rem;">';
+            html += '            <span style="color: var(--text-muted);">Platform Placement:</span><span style="font-weight: 600; text-transform: uppercase; color: var(--text-main);">' + esc(placement) + '</span>';
+            html += '            <span style="color: var(--text-muted);">Detected Handles:</span><span>' + esc(handles.join(', ') || 'None') + '</span>';
+            html += '            <span style="color: var(--text-muted);">Highlight Mentions:</span><span>' + esc(highlightMentions.join(', ') || 'None') + '</span>';
+            html += '            <span style="color: var(--text-muted);">Story Mentions:</span><span>' + esc(storyMentions.join(', ') || 'None') + '</span>';
+            html += '          </div>';
+            html += '        </div>';
+            
+            // Visual explanation
+            if (cand.visual_requirements_explanation) {
+                html += '        <div>';
+                html += '          <strong style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.25rem;">Visual Compliance Evidence</strong>';
+                html += '          <p style="margin: 0; font-size: 0.875rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; white-space: pre-wrap;">' + esc(cand.visual_requirements_explanation) + '</p>';
+                html += '        </div>';
+            }
+            
+            // Reference similarity explanation
+            if (cand.reference_similarity_explanation) {
+                html += '        <div>';
+                html += '          <strong style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.25rem;">Reference Video Comparison Explanation</strong>';
+                html += '          <p style="margin: 0; font-size: 0.875rem; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; white-space: pre-wrap;">' + esc(cand.reference_similarity_explanation) + '</p>';
+                html += '        </div>';
+            }
+            
+            html += '      </div>';
+            html += '    </details>';
+            html += '  </div>';
+
+            // Raw Candidate JSON (Debug)
+            html += '  <div style="margin-top: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.5rem;">';
+            html += '    <details style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted); font-weight: normal;">';
+            html += '      <summary style="outline: none;">Raw Candidate JSON (Debug)</summary>';
+            html += '      <pre style="cursor: default; font-family: monospace; font-size: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem; overflow-x: auto; margin-top: 0.5rem; max-height: 250px; overflow-y: auto; color: var(--text-muted);">' + esc(JSON.stringify(cand, null, 2)) + '</pre>';
+            html += '    </details>';
+            html += '  </div>';
+            
+            html += '</div>'; // close card
+        });
+    } else {
+        html += '<p style="text-align: center; color: var(--text-muted); padding: 1.5rem;">No evaluation results returned.</p>';
+    }
+    
+    container.innerHTML = html;
+}
+
+
+// ───────────────────────────────────────────────
+//  Compliance Platform Integrations Javascript
+// ───────────────────────────────────────────────
+
+// ───────────────────────────────────────────────
+//  Compliance Platform Integrations Javascript
+// ───────────────────────────────────────────────
+
+
+
+
+/* Removed function toggleGrandDiscoveryMode */
+
+function inferChannelTypeJS(channel) {
+    if (!channel) return {type: null, sub_type: null};
+    var chan = channel.toLowerCase().trim();
+    if (chan === "instagram-stories") return {type: "instagram", sub_type: "stories"};
+    if (chan === "instagram-reels") return {type: "instagram", sub_type: "reels"};
+    if (chan === "instagram-posts") return {type: "instagram", sub_type: "posts"};
+    if (chan === "snapchat-videos") return {type: "scrap", sub_type: "videos"};
+    if (chan === "tiktok-stories") return {type: "scrap", sub_type: "stories"};
+    if (chan === "tiktok-videos") return {type: "scrap", sub_type: "videos"};
+}
+
+var gpuAvailable = false;
+async function checkGpuAvailability() {
+    try {
+        var res = await fetch(API_BASE + '/health');
+        if (res.ok) {
+            var data = await res.json();
+            gpuAvailable = !!data.gpu_available;
+        }
+    } catch (e) {
+        console.warn("Could not check GPU availability: ", e);
+    }
+    var warningTextSpan = document.getElementById('grandInfluencerPerformanceWarningText');
+    if (warningTextSpan) {
+        if (!gpuAvailable) {
+            warningTextSpan.textContent = 'Live classification may take several minutes depending on media download and CPU-only inference. Running on CPU; processing may be slow.';
+        } else {
+            warningTextSpan.textContent = 'Live classification may take several minutes depending on media download and inference.';
+        }
+    }
+}
+
+async /* Removed function checkGrandIntegrationStatus */
+
+/* Removed function updateGrandStagingUI */
+
+function toggleApplyButtonState() {
+    var applyBtn = document.getElementById('applyGrandStagingBtn');
+    var confirmCheck = document.getElementById('confirmStagingCheck');
+    if (!applyBtn || !confirmCheck) return;
+    
+    var allowed = grandStatus && grandStatus.staging_write_allowed && grandAiResultsExist && confirmCheck.checked;
+    applyBtn.disabled = !allowed;
+}
+
+/* Removed function toggleSelectAllCandidates */
+
+/* Removed async function runGrandCampaignEvaluation */
+
+/* Removed async function verifyGrandSelection */
+
+async function applyGrandSelectionToStaging() {
+    var campaignId = parseInt(document.getElementById('campId').value.trim());
+    var influencerId = parseInt(document.getElementById('influencerId').value.trim());
+    
+    var discoveryMode = document.getElementById('discoveryMode').value;
+    var channel = (discoveryMode === 'auto') ? 'auto' : document.getElementById('channel').value;
+    
+    var coverageType = null;
+    if (discoveryMode === 'manual') {
+        coverageType = document.getElementById('coverageType').value || null;
+        if (channel === 'snapchat-videos' || channel === 'tiktok-stories' || channel === 'tiktok-videos') {
+            coverageType = 'scrap';
+        }
+    }
+    
+    var postIds = [];
+    var selectedPosts = [];
+    var checkboxes = document.querySelectorAll('.platform-candidate-check');
+    checkboxes.forEach(function(cb) {
+        if (cb.checked) {
+            var pid = parseInt(cb.dataset.postId);
+            if (!isNaN(pid)) {
+                postIds.push(pid);
+                
+                var postChan = cb.dataset.channel;
+                var postType = cb.dataset.type;
+                var postSubType = cb.dataset.subType;
+                
+                // Fallback for manual channels or missing metadata
+                if (!postChan && discoveryMode === 'manual') {
+                    postChan = channel;
+                    var inf = inferChannelTypeJS(channel);
+                    postType = inf.type || '';
+                    postSubType = inf.sub_type || '';
+                }
+                
+                selectedPosts.push({
+                    post_id: pid,
+                    channel: postChan || '',
+                    type: postType || '',
+                    sub_type: postSubType || ''
+                });
+            }
+        }
+    });
+    
+    if (postIds.length === 0) {
+        alert("Please select at least one post to apply to staging.");
+        return;
+    }
+    
+    var confirmCheck = document.getElementById('confirmStagingCheck');
+    if (!confirmCheck || !confirmCheck.checked) {
+        alert("You must confirm that this is staging only before applying writes.");
+        return;
+    }
+    
+    if (!confirm("Are you sure you want to apply selections for " + postIds.join(', ') + " to staging?")) {
+        return;
+    }
+    
+    var applyBtn = document.getElementById('applyGrandStagingBtn');
+    var statusSpan = document.getElementById('campaignStatus');
+    
+    applyBtn.disabled = true;
+    statusSpan.style.display = 'inline';
+    statusSpan.textContent = 'Applying...';
+    
+    var requestBody = {
+        campaign_id: campaignId,
+        influencer_id: influencerId,
+        channel: channel,
+        coverage_type: coverageType,
+        select_status: 1,
+        confirm_staging: true
+    };
+    
+    if (channel === 'auto') {
+        requestBody.selected_posts = selectedPosts;
+    } else {
+        requestBody.post_ids = postIds;
+    }
+    
+    try {
+        var res = await fetch(API_BASE + '/platform/campaign-evaluation/apply-selection-staging', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody)
+        });
+        
+        var data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.detail || 'Apply error ' + res.status);
+        }
+        
+        var applyDiv = document.getElementById('stagingApplyResults');
+        document.getElementById('grandAppliedIds').textContent = postIds.join(', ');
+        document.getElementById('grandAppliedResponse').textContent = JSON.stringify(data, null, 2);
+        applyDiv.style.display = 'block';
+        
+        var verifyAfterBtn = document.getElementById('verifyAfterApplyBtn');
+        if (verifyAfterBtn) {
+            verifyAfterBtn.style.display = 'inline-block';
+        }
+        
+        alert("Selections applied to staging successfully!");
+    } catch (e) {
+        alert("Failed to apply: " + e.message);
+    } finally {
+        statusSpan.style.display = 'none';
+        statusSpan.textContent = 'Processing…';
+        toggleApplyButtonState();
+    }
+}
+
+/* Removed async function prepareGrandInfluencers */
+
+/* Removed function autoSelectCoverageType */
+
+/* Removed function toggleGrandInfQuickModeWarning */
+
+function toggleGrandInfCustomDates() {
+    var val = document.getElementById("grandInfDatePreset").value;
+    var fromField = document.getElementById("grandInfDateFromField");
+    var toField = document.getElementById("grandInfDateToField");
+    var helper = document.getElementById("grandInfCustomDateHelper");
+    if (val === "custom") {
+        fromField.style.display = "block";
+        toField.style.display = "block";
+        if (helper) helper.style.display = "block";
+    } else {
+        fromField.style.display = "none";
+        toField.style.display = "none";
+        if (helper) helper.style.display = "none";
+        document.getElementById("grandInfDateFrom").value = "";
+        document.getElementById("grandInfDateTo").value = "";
+    }
+}
+function toggleGrandInfRecencyDays() {
+    var checked = document.getElementById("grandInfSkipClassified").checked;
+    var recencyField = document.getElementById("grandInfRecencyField");
+    if (checked) {
+        recencyField.style.display = "block";
+    } else {
+        recencyField.style.display = "none";
+    }
+}
+
+var dryRunPollInterval = null;
+var currentDryRunId = null;
+var dryRunStartTime = null;
+var dryRunElapsedInterval = null;
+
+function startDryRunProgressPolling(runId) {
+    currentDryRunId = runId || null;
+    dryRunStartTime = Date.now();
+    if (dryRunPollInterval) {
+        clearInterval(dryRunPollInterval);
+    }
+    if (dryRunElapsedInterval) {
+        clearInterval(dryRunElapsedInterval);
+    }
+    
+    // Update elapsed timer every second
+    dryRunElapsedInterval = setInterval(function() {
+        var elapsed = Math.floor((Date.now() - dryRunStartTime) / 1000);
+        var statusSpan = document.getElementById('grandInfluencerClassificationStatus');
+        if (statusSpan && statusSpan.style.display !== 'none') {
+            var current = statusSpan.textContent;
+            // Only update elapsed portion if no progress data yet
+            if (current.indexOf('Processing') === -1 && current.indexOf('Elapsed') === -1) {
+                statusSpan.textContent = 'Starting classification... Elapsed: ' + elapsed + 's';
+            }
+        }
+    }, 1000);
+    
+    // Poll progress every 3 seconds
+    pollDryRunProgress();
+    dryRunPollInterval = setInterval(pollDryRunProgress, 3000);
+}
+
+function stopDryRunProgressPolling() {
+    if (dryRunPollInterval) {
+        clearInterval(dryRunPollInterval);
+        dryRunPollInterval = null;
+    }
+    if (dryRunElapsedInterval) {
+        clearInterval(dryRunElapsedInterval);
+        dryRunElapsedInterval = null;
+    }
+}
+
+async function pollDryRunProgress() {
+    try {
+        var res = await fetch('/platform/influencer-classification/active-progress');
+        if (res.ok) {
+            var data = await res.json();
+            
+            // Match to our current run
+            if (data && data.run_id && currentDryRunId && data.run_id !== currentDryRunId) {
+                return; // Not our run
+            }
+            
+            if (data && (data.status === 'processing' || data.status === 'RUNNING')) {
+                if (!currentDryRunId && data.run_id) {
+                    currentDryRunId = data.run_id;
+                    console.log("Adopting active dry-run run_id:", currentDryRunId);
+                }
+                
+                var total = data.total_count || data.total_accounts || 0;
+                var processed = data.processed_accounts || data.processed_count || 0;
+                var pct = total > 0 ? Math.floor((processed / total) * 100) : 0;
+                var elapsed = data.elapsed_seconds || Math.floor((Date.now() - dryRunStartTime) / 1000);
+                
+                var statusSpan = document.getElementById('grandInfluencerClassificationStatus');
+                if (statusSpan) {
+                    var msg = 'Processing Classification: ' + processed + ' of ' + total + ' (' + pct + '%)';
+                    if (data.current_username) {
+                        msg += ' | ' + data.current_username;
+                        if (data.current_platform) msg += ' (' + data.current_platform + ')';
+                    }
+                    msg += ' | Elapsed: ' + Math.round(elapsed) + 's';
+                    statusSpan.textContent = msg;
+                    statusSpan.style.display = 'inline';
+                }
+            } else if (data && (data.done === true || data.status === 'completed')) {
+                console.log("Polling detected completion for run_id:", currentDryRunId);
+                stopDryRunProgressPolling();
+                // Fetch full results
+                if (currentDryRunId) {
+                    await fetchAndRenderDryRunResults(currentDryRunId);
+                }
+            } else if (data && data.status === 'failed') {
+                console.log("Polling detected failure for run_id:", currentDryRunId);
+                stopDryRunProgressPolling();
+                var errorDiv = document.getElementById('grandInfluencerError');
+                errorDiv.textContent = 'Classification failed: ' + (data.error || 'Unknown error');
+                errorDiv.style.display = 'block';
+                // Re-enable buttons
+                document.getElementById('runGrandInfluencerClassificationBtn').disabled = false;
+                document.getElementById('prepareGrandInfluencersBtn').disabled = false;
+                document.getElementById('grandInfluencerClassificationStatus').style.display = 'none';
+            } else {
+                // status: "none" — task not yet registered, keep polling
+                console.log("Waiting for task to register...", data);
+            }
+        }
+    } catch (e) {
+        console.warn("Error polling active progress:", e);
+    }
+}
+
+async function fetchAndRenderDryRunResults(runId) {
+    var statusSpan = document.getElementById('grandInfluencerClassificationStatus');
+    var errorDiv = document.getElementById('grandInfluencerError');
+    var runBtn = document.getElementById('runGrandInfluencerClassificationBtn');
+    var prepareBtn = document.getElementById('prepareGrandInfluencersBtn');
+    
+    try {
+        if (statusSpan) {
+            statusSpan.textContent = 'Loading results...';
+        }
+        
+        var res = await fetch('/platform/influencer-classification/results/' + runId);
+        var data = await res.json();
+        
+        if (data.status === 'pending') {
+            // Still assembling, retry in 2 seconds
+            console.log("Results pending, retrying in 2s...");
+            setTimeout(function() { fetchAndRenderDryRunResults(runId); }, 2000);
+            return;
+        }
+        
+        if (data.status === 'failed') {
+            errorDiv.textContent = 'Classification failed: ' + (data.error || 'Unknown error');
+            errorDiv.style.display = 'block';
+            runBtn.disabled = false;
+            prepareBtn.disabled = false;
+            statusSpan.style.display = 'none';
+            return;
+        }
+        
+        if (!res.ok) {
+            throw new Error(data.detail || 'API error ' + res.status);
+        }
+        
+        // Render results
+        renderDryRunResults(data);
+        
+    } catch (e) {
+        errorDiv.textContent = 'Failed to load classification results: ' + e.message;
+        errorDiv.style.display = 'block';
+    } finally {
+        runBtn.disabled = false;
+        prepareBtn.disabled = false;
+        statusSpan.style.display = 'none';
+    }
+}
+
+function renderDryRunResults(data) {
+    var benchmarkDiv = document.getElementById('grandInfluencerClassificationBenchmark');
+    var resultsDiv = document.getElementById('grandInfluencerClassificationResults');
+    var payloadDiv = document.getElementById('influencerClassificationPayloadPreview');
+
+    // Toggle Simulation mode UI elements
+    if (data.is_simulated) {
+        document.getElementById('influencerSimulationBanner').style.display = 'block';
+        document.getElementById('grandInfluencerClassificationBenchmarkTitle').textContent = 'Simulation Benchmark';
+        document.getElementById('influencerClassificationPayloadTitle').textContent = 'Simulation Output Preview — Not a Platform update payload';
+    } else {
+        document.getElementById('influencerSimulationBanner').style.display = 'none';
+        document.getElementById('grandInfluencerClassificationBenchmarkTitle').textContent = 'Classification Benchmark';
+        document.getElementById('influencerClassificationPayloadTitle').textContent = 'Platform Classification Output Preview — Profile write-back deferred';
+    }
+
+    // Toggle videos_processed warning
+    if (data.videos_processed === 0) {
+        document.getElementById('influencerZeroVideosWarning').style.display = 'block';
+    } else {
+        document.getElementById('influencerZeroVideosWarning').style.display = 'none';
+    }
+
+    // Toggle early-stop warning
+    if (data.run_status === 'stopped_early') {
+        document.getElementById('influencerEarlyStopWarning').style.display = 'block';
+        document.getElementById('influencerEarlyStopReason').textContent = data.early_stop_reason || '-';
+        document.getElementById('influencerEarlyStopProcessed').textContent = data.processed_count || '0';
+        document.getElementById('influencerEarlyStopPrepared').textContent = data.prepared_count || '0';
+    } else {
+        document.getElementById('influencerEarlyStopWarning').style.display = 'none';
+    }
+
+    // Render Benchmark
+    if (data.benchmark) {
+        document.getElementById('grandInfBenchTotal').textContent = data.benchmark.total_execution_seconds.toFixed(2);
+        document.getElementById('grandInfBenchRows').textContent = data.benchmark.rows_count;
+        document.getElementById('grandInfBenchProcessed').textContent = data.benchmark.processed_count;
+        document.getElementById('grandInfBenchAvg').textContent = data.benchmark.average_seconds_per_influencer.toFixed(2);
+        document.getElementById('grandInfBenchMachine').textContent = data.benchmark.machine;
+        document.getElementById('grandInfBenchGPU').textContent = data.benchmark.gpu;
+        // Bind dynamic AI quality metrics
+        document.getElementById('grandInfBenchVideosDownloaded').textContent = data.benchmark.videos_downloaded !== undefined ? data.benchmark.videos_downloaded : '0';
+        document.getElementById('grandInfBenchVideosAnalyzed').textContent = data.benchmark.videos_analyzed !== undefined ? data.benchmark.videos_analyzed : '0';
+        document.getElementById('grandInfBenchRowsSpeechDetected').textContent = data.benchmark.rows_speech_detected !== undefined ? data.benchmark.rows_speech_detected : '0';
+        document.getElementById('grandInfBenchRowsFaceCandidates').textContent = data.benchmark.rows_face_candidates !== undefined ? data.benchmark.rows_face_candidates : '0';
+        document.getElementById('grandInfBenchRowsValidatedFace').textContent = data.benchmark.rows_validated_face !== undefined ? data.benchmark.rows_validated_face : '0';
+        document.getElementById('grandInfBenchRowsManualReview').textContent = data.benchmark.rows_manual_review !== undefined ? data.benchmark.rows_manual_review : '0';
+    }
+    // Expose new diagnostic fields
+    document.getElementById('grandInfBenchStatus').textContent = data.run_status || '-';
+    document.getElementById('grandInfBenchEarlyStopReason').textContent = data.early_stop_reason || '-';
+    document.getElementById('grandInfBenchPreparedVsProcessed').textContent = (data.processed_count || 0) + ' of ' + (data.prepared_count || 0);
+    document.getElementById('grandInfBenchMediaPriority').textContent = data.media_source_priority || '-';
+    document.getElementById('grandInfBenchMediaUsed').textContent = data.media_source_used || '-';
+    document.getElementById('grandInfBenchScrapingFallback').textContent = data.scraping_used_as_fallback !== undefined ? (data.scraping_used_as_fallback ? 'Yes' : 'No') : '-';
+    document.getElementById('grandInfBenchTopReels').textContent = data.platform_top_reels_count !== undefined ? data.platform_top_reels_count : '0';
+    document.getElementById('grandInfBenchShortcodes').textContent = data.platform_top_reel_shortcode_candidates_found !== undefined ? data.platform_top_reel_shortcode_candidates_found : '0';
+    document.getElementById('grandInfBenchDownloadable').textContent = data.platform_top_reel_downloadable_media_found !== undefined ? data.platform_top_reel_downloadable_media_found : '0';
+    document.getElementById('grandInfBenchPCloudEligible').textContent = data.platform_top_reel_pcloud_eligible_found !== undefined ? data.platform_top_reel_pcloud_eligible_found : '0';
+    document.getElementById('grandInfBenchTopPostsIgnored').textContent = data.top_posts_ignored_count !== undefined ? data.top_posts_ignored_count : '0';
+    document.getElementById('grandInfBenchAllIgnored').textContent = data.all_ignored_count !== undefined ? data.all_ignored_count : '0';
+    document.getElementById('grandInfBenchAllVideoCandidates').textContent = data.platform_all_video_candidates_count !== undefined ? data.platform_all_video_candidates_count : '0';
+    document.getElementById('grandInfBenchAllVideoFallback').textContent = data.all_video_fallback_used !== undefined ? (data.all_video_fallback_used ? 'Yes' : 'No') : '-';
+    document.getElementById('grandInfBenchPCloudAttemptedSuccess').textContent = (data.pcloud_attempted ? 'Yes' : 'No') + ' / ' + (data.pcloud_success ? 'Yes' : 'No');
+    document.getElementById('grandInfBenchVideoCandidatesFound').textContent = data.platform_video_candidates_found !== undefined ? data.platform_video_candidates_found : '0';
+    document.getElementById('grandInfBenchCollectionsScanned').textContent = data.platform_video_collections_scanned ? data.platform_video_collections_scanned.join(', ') : '-';
+    document.getElementById('grandInfBenchCandidatesByCollection').textContent = data.platform_video_candidates_by_collection ? JSON.stringify(data.platform_video_candidates_by_collection) : '-';
+    document.getElementById('grandInfBenchRejectReasons').textContent = data.platform_video_reject_reasons ? JSON.stringify(data.platform_video_reject_reasons) : '-';
+    document.getElementById('grandInfBenchVideoFallbackUsed').textContent = data.platform_video_fallback_used !== undefined ? (data.platform_video_fallback_used ? 'Yes' : 'No') : '-';
+    document.getElementById('grandInfBenchDatePreset').textContent = data.date_range_preset || '-';
+    document.getElementById('grandInfBenchDateFromTo').textContent = (data.date_from || 'None') + ' to ' + (data.date_to || 'None');
+    document.getElementById('grandInfBenchApiDateFilter').textContent = (data.api_date_filter_attempted ? 'Yes' : 'No') + ' / ' + (data.api_date_filter_supported || 'unknown');
+    document.getElementById('grandInfBenchLocalDateFilter').textContent = data.local_date_filter_used ? 'Yes' : 'No';
+    document.getElementById('grandInfBenchDateFieldUsed').textContent = data.date_field_used || '-';
+    document.getElementById('grandInfBenchFetchedBeforeAfter').textContent = (data.fetched_count_before_date_filter !== undefined ? data.fetched_count_before_date_filter : '-') + ' / ' + (data.fetched_count_after_date_filter !== undefined ? data.fetched_count_after_date_filter : '-');
+    document.getElementById('grandInfBenchDateFilterMode').textContent = data.date_filter_mode || '-';
+    document.getElementById('grandInfBenchSkippedAlreadyClassified').textContent = data.skipped_already_classified_count !== undefined ? data.skipped_already_classified_count : '0';
+    document.getElementById('grandInfBenchClassificationRecencyDays').textContent = data.classification_recency_days !== undefined ? data.classification_recency_days : '-';
+    document.getElementById('grandInfBenchPreparedRowsReceived').textContent = data.prepared_rows_received_count !== undefined ? data.prepared_rows_received_count : '-';
+    document.getElementById('grandInfBenchEligibleRows').textContent = data.eligible_rows_count !== undefined ? data.eligible_rows_count : '-';
+    document.getElementById('grandInfBenchIneligibleRows').textContent = data.ineligible_rows_count !== undefined ? data.ineligible_rows_count : '-';
+    
+    var reasonsText = '-';
+    if (data.ineligible_reasons_count && Object.keys(data.ineligible_reasons_count).length > 0) {
+        var parts = [];
+        for (var key in data.ineligible_reasons_count) {
+            parts.push(key + ' (' + data.ineligible_reasons_count[key] + ')');
+        }
+        reasonsText = parts.join(', ');
+    }
+    document.getElementById('grandInfBenchIneligibleReasons').textContent = reasonsText;
+
+    document.getElementById('grandInfRunFolder').textContent = data.run_folder || '-';
+    document.getElementById('grandInfOutputJson').textContent = data.output_json || '-';
+    benchmarkDiv.style.display = 'block';
+
+    // Render Results Table
+    var tbody = document.getElementById('influencerClassificationTableBody');
+    tbody.innerHTML = '';
+
+    var results = data.results || [];
+    if (results.length > 0) {
+        results.forEach(function(r) {
+            var tr = document.createElement('tr');
+
+            // Username
+            var tdUser = document.createElement('td');
+            tdUser.textContent = r.username || '-';
+            tdUser.style.fontWeight = '600';
+            tr.appendChild(tdUser);
+
+            // Platform
+            var tdPlatform = document.createElement('td');
+            var platName = (r.platform || '-').toLowerCase();
+            var platClass = 'plat-' + platName;
+            if (['instagram', 'tiktok', 'snapchat', 'youtube', 'facebook'].indexOf(platName) < 0) platClass = 'plat-default';
+            tdPlatform.innerHTML = '<span class="platform-chip ' + platClass + '">' + (r.platform || '-') + '</span>';
+            tr.appendChild(tdPlatform);
+
+            // Profile Link (clickable link)
+            var tdProfile = document.createElement('td');
+            var profileUrl = r.profile_url || '';
+            var isCdnUrl = profileUrl.includes('fbcdn.net') || profileUrl.includes('tiktokcdn.com') || profileUrl.includes('amazonaws.com') || profileUrl.includes('pcloud') || profileUrl.includes('signature=') || profileUrl.includes('expires=');
+            if (profileUrl && !isCdnUrl) {
+                var a = document.createElement('a');
+                a.href = profileUrl;
+                a.target = '_blank';
+                a.style.color = 'var(--primary)';
+                a.style.textDecoration = 'underline';
+                a.textContent = 'View \u2197';
+                tdProfile.appendChild(a);
+            } else {
+                tdProfile.textContent = '-';
+                tdProfile.style.color = 'var(--text-muted)';
+            }
+            tr.appendChild(tdProfile);
+
+            // Verification Result (manager_decision with colored badge, and display_label below it)
+            var tdLabel = document.createElement('td');
+            var mDec = r.manager_decision || 'MANUAL_REVIEW';
+            var badgeClass = 'status-manual-review';
+            if (mDec === 'APPROVED') badgeClass = 'status-accepted';
+            else if (mDec === 'REJECTED') badgeClass = 'status-rejected';
+            else if (mDec === 'NO_MEDIA') badgeClass = 'status-no-speech';
+            
+            tdLabel.innerHTML = '<span class="badge ' + badgeClass + '" style="font-weight:700;">' + mDec + '</span><br><span style="font-size:0.75rem;color:var(--text-muted);white-space:normal;text-align:left;display:inline-block;margin-top:2px;">' + (r.display_label || '-') + '</span>';
+            tr.appendChild(tdLabel);
+
+            // Face Status
+            var tdFace = document.createElement('td');
+            var fsBadge = 'status-no-speech';
+            if (r.face_status === 'FACE_PRESENT') fsBadge = 'status-accepted';
+            else if (r.face_status === 'FACE_CANDIDATES_NOT_VALIDATED') fsBadge = 'status-manual-review';
+            else if (r.face_status === 'NO_FACE' || r.face_status === 'FACE_NOT_PRESENT' || r.face_status === 'REJECTED_FALSE_FACE') fsBadge = 'status-rejected';
+            tdFace.innerHTML = '<span class="badge ' + fsBadge + '">' + (r.face_status || '-') + '</span>';
+            tr.appendChild(tdFace);
+
+            // Voice Status
+            var tdVoice = document.createElement('td');
+            var vsBadge = 'status-no-speech';
+            if (r.voice_status === 'LIKELY_OWN_VOICE' || r.voice_status === 'SPEAKING_CONFIRMED' || r.voice_status === 'SPEECH_DETECTED') vsBadge = 'status-accepted';
+            else if (r.voice_status === 'NO_SPEECH' || r.voice_status === 'NOT_SPEAKING') vsBadge = 'status-rejected';
+            else if (r.voice_status === 'SPEECH_WITHOUT_VALID_FACE') vsBadge = 'status-speech-without-valid-face';
+            else if (r.voice_status === 'SPEECH_DETECTED_FACE_UNCONFIRMED' || r.voice_status === 'SPEECH_NOT_VALIDATED') vsBadge = 'status-manual-review';
+            tdVoice.innerHTML = '<span class="badge ' + vsBadge + '">' + (r.voice_status || '-') + '</span>';
+            tr.appendChild(tdVoice);
+
+            // Media Source Used
+            var tdMediaSrc = document.createElement('td');
+            tdMediaSrc.textContent = r.media_source_used || '-';
+            tdMediaSrc.style.fontSize = '0.75rem';
+            tdMediaSrc.style.fontFamily = 'monospace';
+            tr.appendChild(tdMediaSrc);
+
+            // Selected Evidence
+            var tdEvidence = document.createElement('td');
+            var evidenceUrl = r.selected_video_evidence || r.latest_video_url || '';
+            if (evidenceUrl) {
+                tdEvidence.innerHTML = '<a href="' + evidenceUrl + '" target="_blank" style="color:var(--primary);text-decoration:underline;font-size:0.75rem;">View Video \u2197</a>';
+            } else {
+                tdEvidence.textContent = '-';
+                tdEvidence.style.color = 'var(--text-muted)';
+            }
+            tr.appendChild(tdEvidence);
+
+            // Reason
+            var tdReason = document.createElement('td');
+            tdReason.classList.add('reason-cell');
+            tdReason.textContent = r.display_reason || r.review_reason || '-';
+            tr.appendChild(tdReason);
+
+            // Writeback Status
+            var tdWriteback = document.createElement('td');
+            tdWriteback.innerHTML = '<span class="badge status-no-speech" style="font-size:0.75rem;">Dry-run (Deferred)</span>';
+            tr.appendChild(tdWriteback);
+
+            // Detail expandable row
+            var uniqueId = 'grandInfDetailRow_' + (r.influencer_id || r.username || Math.random().toString(36).substr(2));
+            var trDetail = document.createElement('tr');
+            trDetail.id = uniqueId;
+            trDetail.style.display = 'none';
+            trDetail.classList.add('platform-detail-row');
+            var tdDetail = document.createElement('td');
+            tdDetail.colSpan = 10;
+            tdDetail.style.padding = '1rem 1.5rem';
+            tdDetail.style.background = 'var(--bg-secondary)';
+            tdDetail.style.fontSize = '0.825rem';
+            tdDetail.style.lineHeight = '1.5';
+
+            // Enhanced diagnostics drawer
+            var diagHtml = '<div style="max-width: 900px;">' +
+                '<h5 style="margin: 0 0 0.75rem 0; color: var(--primary); font-size: 0.9rem;">Media Ingestion & Classification Diagnostics</h5>' +
+                '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">' +
+                '  <div><strong>Scrape Status:</strong> ' + (r.scrape_status || '-') + '</div>' +
+                '  <div><strong>Scrape Attempts:</strong> ' + (r.scrape_attempts || 0) + '</div>' +
+                '  <div><strong>Processed Videos:</strong> ' + (r.processed_video_count || 0) + '</div>' +
+                '  <div><strong>Platform Top Reels Count:</strong> ' + (r.platform_top_reels_count || 0) + '</div>' +
+                '  <div><strong>Shortcode Candidates:</strong> ' + (r.platform_top_reel_shortcode_candidates_found || 0) + '</div>' +
+                '  <div><strong>Downloadable Media:</strong> ' + (r.platform_top_reel_downloadable_media_found || 0) + '</div>' +
+                '  <div><strong>pCloud Eligible:</strong> ' + (r.platform_top_reel_pcloud_eligible_found || 0) + '</div>' +
+                '  <div><strong>Top Posts Ignored:</strong> ' + (r.top_posts_ignored_count || 0) + '</div>' +
+                '  <div><strong>All Ignored:</strong> ' + (r.all_ignored_count || 0) + '</div>' +
+                '  <div><strong>Platform All Video Candidates:</strong> ' + (r.platform_all_video_candidates_count || 0) + '</div>' +
+                '  <div><strong>All Video Fallback Used:</strong> ' + (r.all_video_fallback_used ? 'Yes' : 'No') + '</div>' +
+                '  <div><strong>Media Source Endpoint:</strong> ' + (r.media_source_endpoint_type || '-') + '</div>' +
+                '  <div><strong>Fallback Reason:</strong> <code>' + (r.fallback_reason || '-') + '</code></div>' +
+                '  <div><strong>Platform Video Candidates Found:</strong> ' + (r.platform_video_candidates_found || 0) + '</div>' +
+                '  <div><strong>Platform Video Collections Scanned:</strong> ' + (r.platform_video_collections_scanned && r.platform_video_collections_scanned.length > 0 ? r.platform_video_collections_scanned.join(', ') : '-') + '</div>' +
+                '  <div style="grid-column: span 2;"><strong>Platform Video Candidates by Collection:</strong> <code>' + (r.platform_video_candidates_by_collection ? JSON.stringify(r.platform_video_candidates_by_collection) : '-') + '</code></div>' +
+                '  <div style="grid-column: span 2;"><strong>Platform Video Reject Reasons:</strong> <code>' + (r.platform_video_reject_reasons ? JSON.stringify(r.platform_video_reject_reasons) : '-') + '</code></div>' +
+                '</div>';
+
+            // --- Task 8: Evidence Diagnostics Section ---
+            diagHtml += '<hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 1rem 0;">' +
+                '<h5 style="margin: 0 0 0.75rem 0; color: var(--primary); font-size: 0.9rem;">\uD83D\uDD0D Evidence Diagnostics</h5>' +
+                '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">' +
+                '  <div><strong>Raw Category:</strong> ' + (r.category !== undefined ? r.category : (r.raw_category !== undefined ? r.raw_category : '-')) + '</div>' +
+                '  <div><strong>Manager Decision:</strong> <span class="badge" style="background:var(--primary);color:#fff;">' + (r.manager_decision || '-') + '</span></div>' +
+                '  <div><strong>Speech Ratio:</strong> ' + (r.speech_ratio !== null && r.speech_ratio !== undefined ? (r.speech_ratio * 100).toFixed(1) + '%' : '-') + '</div>' +
+                '  <div><strong>Speech Chunks:</strong> ' + (r.speech_chunks !== undefined ? r.speech_chunks + ' of ' + (r.total_chunks || 0) : '-') + '</div>' +
+                '  <div><strong>VAD Score:</strong> ' + (r.vad_score !== null && r.vad_score !== undefined ? r.vad_score.toFixed(3) : '-') + '</div>' +
+                '  <div><strong>Audio Classification:</strong> ' + (r.audio_classification || '-') + '</div>' +
+                '  <div><strong>Audio Validation Status:</strong> ' + (r.audio_validation_status || '-') + '</div>' +
+                '  <div><strong>Face Confidence:</strong> ' + (r.face_confidence !== null && r.face_confidence !== undefined ? r.face_confidence : '-') + '</div>' +
+                '  <div><strong>Voice Confidence:</strong> ' + (r.voice_confidence !== null && r.voice_confidence !== undefined ? r.voice_confidence : '-') + '</div>' +
+                '  <div><strong>Policy Reason:</strong> ' + (r.policy_reason || '-') + '</div>' +
+                '  <div><strong>Validated Face Frames:</strong> ' + (r.validated_face_frames !== undefined ? r.validated_face_frames : '-') + '</div>' +
+                '</div>';
+
+            if (r.all_video_fallback_used) {
+                diagHtml += '<div style="margin-top: 1rem; padding: 0.75rem; border-radius: 4px; border: 1px solid #86efac; background: #f0fdf4; color: #166534; font-size: 0.75rem; font-weight: 500;">' +
+                            '  \u2139\ufe0f top_reels was empty; Platform video items from data.all were used. (' + (r.platform_all_video_candidates_count || 0) + ' video candidate(s) extracted)' +
+                            '</div>';
+            }
+            if ((r.top_posts_ignored_count > 0 || r.all_ignored_count > 0) && !r.all_video_fallback_used) {
+                diagHtml += '<div style="margin-top: 0.75rem; padding: 0.75rem; border-radius: 4px; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; font-size: 0.75rem; font-weight: 500;">' +
+                            '  \u2139\ufe0f Top posts/all were detected but ignored. Influencer classification uses reels only.' +
+                            '</div>';
+            }
+            if (r.all_video_fallback_used && (r.all_ignored_count > 0 || r.top_posts_ignored_count > 0)) {
+                diagHtml += '<div style="margin-top: 0.75rem; padding: 0.75rem; border-radius: 4px; border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; font-size: 0.75rem; font-weight: 500;">' +
+                            '  \u2139\ufe0f data.all video candidates were used as fallback (top_reels was empty). Non-video items were still ignored.' +
+                            '</div>';
+            }
+
+            // Face detection fallback section
+            if (['platform_top_reel_shortcode', 'platform_all_video_shortcode', 'platform_nested_video_shortcode', 'platform_video_url'].indexOf(r.media_source_used) >= 0) {
+                diagHtml += '<hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 1rem 0;">' +
+                            '<h5 style="margin: 0 0 0.75rem 0; color: var(--primary); font-size: 0.9rem;">\uD83C\uDFAF Platform Reel Selection & Face Detection Fallback</h5>' +
+                            '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; font-size: 0.825rem; line-height: 1.5;">' +
+                            '  <div><strong>Selected Reel Index:</strong> ' + (r.selected_reel_index !== null && r.selected_reel_index !== undefined ? r.selected_reel_index : '-') + '</div>' +
+                            '  <div><strong>Shortcode Present:</strong> ' + (r.selected_reel_shortcode_present ? '\uD83D\uDFE2 Yes' : '\uD83D\uDD34 No') + '</div>' +
+                            '  <div style="grid-column: span 2;"><strong>Selection Reason:</strong> <code>' + (r.selected_reel_reason || '-') + '</code></div>' +
+                            '  <div><strong>First Pass Detections:</strong> ' + (r.face_first_pass_frames_with_face || 0) + '/' + (r.face_first_pass_total_frames || 60) + ' frames (ratio: ' + (r.first_pass_face_ratio ? r.first_pass_face_ratio.toFixed(2) : '0.00') + ')</div>' +
+                            '  <div><strong>Second Pass Attempted:</strong> ' + (r.face_second_pass_attempted ? '\uD83D\uDFE2 Yes' : '\u26aa No') + '</div>' +
+                            '  <div><strong>Second Pass Success:</strong> ' + (r.face_second_pass_attempted ? (r.face_second_pass_success ? '\uD83D\uDFE2 Yes' : '\uD83D\uDD34 No') : '-') + '</div>' +
+                            '  <div><strong>Second Pass Detections:</strong> ' + (r.face_second_pass_attempted ? (r.face_second_pass_frames_with_face + ' frames (ratio: ' + (r.second_pass_face_ratio ? r.second_pass_face_ratio.toFixed(2) : '0.00') + ')') : '-') + '</div>' +
+                            '  <div style="grid-column: span 2;"><strong>Regions Scanned:</strong> <code>' + (r.face_second_pass_regions_used && r.face_second_pass_regions_used.length > 0 ? r.face_second_pass_regions_used.join(', ') : 'None') + '</code></div>' +
+                            '</div>';
+            }
+
+            // --- Task 7: Contact Sheet Link ---
+            if (r.face_detection_contact_sheet_path) {
+                diagHtml += '<div style="margin-top: 1rem; padding: 0.75rem; border-radius: 4px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; font-size: 0.75rem; font-weight: 500; word-break: break-all;">' +
+                            '  \uD83D\uDDBC\ufe0f <strong>Diagnostic Contact Sheet Generated:</strong> <a href="file:///' + r.face_detection_contact_sheet_path.replace(/\\/g, '/') + '" target="_blank" style="color: #1d4ed8; text-decoration: underline; font-family: monospace;">' + r.face_detection_contact_sheet_path + '</a>' +
+                            '</div>';
+            }
+
+            // --- Task 9: TikTok Resolver Diagnostics ---
+            if (r.platform && r.platform.toLowerCase() === 'tiktok') {
+                diagHtml += '<hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 1rem 0;">' +
+                            '<h5 style="margin: 0 0 0.75rem 0; color: #010101; font-size: 0.9rem;">TikTok Resolver Diagnostics</h5>' +
+                            '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; font-size: 0.825rem;">' +
+                            '  <div><strong>yt-dlp Available:</strong> ' + (r.ytdlp_available !== undefined ? (r.ytdlp_available ? '\uD83D\uDFE2 Yes' : '\uD83D\uDD34 No') : 'Unknown') + '</div>' +
+                            '  <div><strong>TikTok URL Resolved:</strong> ' + (r.tiktok_url_resolved !== undefined ? (r.tiktok_url_resolved ? '\uD83D\uDFE2 Yes' : '\uD83D\uDD34 No') : '-') + '</div>' +
+                            '  <div><strong>TikTok Resolution Method:</strong> ' + (r.tiktok_resolution_method || '-') + '</div>' +
+                            '  <div><strong>TikTok Resolution Error:</strong> <code>' + (r.tiktok_resolution_error || 'None') + '</code></div>' +
+                            '</div>';
+            }
+
+            diagHtml += '</div>';
+            tdDetail.innerHTML = diagHtml;
+            trDetail.appendChild(tdDetail);
+            
+            tr.style.cursor = 'pointer';
+            tr.title = 'Click to inspect media ingestion diagnostics';
+            tr.onclick = (function(targetId, rowData) {
+                return function(event) {
+                    if (event.target.tagName === 'A' || event.target.closest('a')) {
+                        return;
+                    }
+                    var detRow = document.getElementById(targetId);
+                    if (detRow) {
+                        detRow.style.display = detRow.style.display === 'none' ? 'table-row' : 'none';
+                    }
+                    showEvidenceDrawer(rowData);
+                };
+            })(uniqueId, r);
+
+            tbody.appendChild(tr);
+            tbody.appendChild(trDetail);
+        });
+        resultsDiv.style.display = 'block';
+    } else {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:2.5rem;">Prepared influencers found, but no classification results were returned.</td></tr>';
+        resultsDiv.style.display = 'block';
+    }
+
+
+    // Render Update Payload Preview
+    var previewPayload = {
+        run_id: data.run_id,
+        profile_writeback_status: "DEFERRED / DRY-RUN ONLY",
+        results: results.map(function(r) {
+            return {
+                username: r.username,
+                platform: r.platform,
+                face_status: r.face_status,
+                voice_status: r.voice_status,
+                display_status: r.display_status,
+                display_label: r.display_label,
+                display_reason: r.display_reason || r.review_reason,
+                selected_video_evidence: r.selected_video_evidence || r.latest_video_url,
+                profile_writeback_status: "DEFERRED / DRY-RUN ONLY",
+                manager_decision: r.manager_decision,
+                "Internal Classifier Decision": r.final_classification
+            };
+        })
+    };
+    document.getElementById('influencerPayloadContent').textContent = JSON.stringify(previewPayload, null, 2);
+    payloadDiv.style.display = 'block';
+}
+
+/* Removed async function runGrandInfluencerClassificationDryRun */
+
+/* --- Evidence Details Drawer Functions (TASK-012) --- */
+function sanitizeUrlForDisplay(url) {
+    if (!url) return 'N/A';
+    try {
+        var parsed = new URL(url);
+        var cleanUrl = parsed.origin + parsed.pathname;
+        if (parsed.search) {
+            cleanUrl += ' [PARAMS REDACTED]';
+        }
+        return cleanUrl;
+    } catch(e) {
+        var cleaned = url;
+        cleaned = cleaned.replace(/(token|signature|expires|pcloud_code|authorization|bearer|cookie|access_key|secret|x-amz|x-goog)=[^&\s"]+/gi, '$1=[REDACTED]');
+        return cleaned;
+    }
+}
+
+function showEvidenceDrawer(r) {
+    if (!r) return;
+    
+    var uname = r.username || '-';
+    var plat = r.platform || '-';
+    document.getElementById('drawerInfluencer').textContent = uname + ' (' + plat + ')';
+    document.getElementById('drawerTitle').textContent = 'Evidence Details — ' + uname;
+
+    var mDec = r.manager_decision || 'MANUAL_REVIEW';
+    var badgeClass = 'status-manual-review';
+    if (mDec === 'APPROVED') badgeClass = 'status-accepted';
+    else if (mDec === 'REJECTED') badgeClass = 'status-rejected';
+    else if (mDec === 'NO_MEDIA') badgeClass = 'status-no-speech';
+    
+    document.getElementById('drawerManagerDecision').innerHTML = '<span class="badge ' + badgeClass + '">' + mDec + '</span>';
+
+    var rawCat = r.category !== undefined ? r.category : (r.raw_category !== undefined ? r.raw_category : 'N/A');
+    document.getElementById('drawerRawCategory').textContent = rawCat;
+
+    var score = r.evidence_score !== undefined ? r.evidence_score : (r.final_score !== undefined ? r.final_score : 'N/A');
+    document.getElementById('drawerEvidenceScore').textContent = score;
+
+    var faceRatio = r.selected_face_ratio !== undefined ? r.selected_face_ratio : (r.face_detector_ratio !== undefined ? r.face_detector_ratio : (r.face_ratio !== undefined ? r.face_ratio : 'N/A'));
+    if (typeof faceRatio === 'number') faceRatio = (faceRatio * 100).toFixed(1) + '%';
+    document.getElementById('drawerFaceRatio').textContent = faceRatio;
+
+    var effFrames = r.validated_face_frames !== undefined ? r.validated_face_frames : (r.selected_frames_with_face !== undefined ? r.selected_frames_with_face : 'N/A');
+    document.getElementById('drawerEffectiveFrames').textContent = effFrames;
+
+    var faceStatus = r.face_validation_status !== undefined ? r.face_validation_status : (r.face_status !== undefined ? r.face_status : 'N/A');
+    document.getElementById('drawerFaceValidationStatus').textContent = faceStatus;
+
+    var speechRatio = r.selected_speech_ratio !== undefined ? r.selected_speech_ratio : (r.speech_ratio !== undefined ? r.speech_ratio : 'N/A');
+    if (typeof speechRatio === 'number') speechRatio = (speechRatio * 100).toFixed(1) + '%';
+    document.getElementById('drawerSpeechRatio').textContent = speechRatio;
+
+    var meanSpeech = r.selected_mean_speech !== undefined ? r.selected_mean_speech : (r.mean_speech !== undefined ? r.mean_speech : 'N/A');
+    if (typeof meanSpeech === 'number') meanSpeech = meanSpeech.toFixed(4);
+    document.getElementById('drawerMeanSpeech').textContent = meanSpeech;
+
+    var voiceConf = r.voice_confidence !== undefined ? r.voice_confidence : (r.vad_score !== undefined ? r.vad_score : (r.spoken_speech_confidence !== undefined ? r.spoken_speech_confidence : 'N/A'));
+    if (typeof voiceConf === 'number') voiceConf = voiceConf.toFixed(3);
+    document.getElementById('drawerVadConfidence').textContent = voiceConf;
+
+    var syncScore = r.selected_lip_sync_score !== undefined ? r.selected_lip_sync_score : (r.lip_sync_score !== undefined ? r.lip_sync_score : 'N/A');
+    if (typeof syncScore === 'number') syncScore = syncScore.toFixed(4);
+    document.getElementById('drawerLipSyncScore').textContent = syncScore;
+
+    var marVar = r.mar_variance !== undefined ? r.mar_variance : 'N/A';
+    if (typeof marVar === 'number') marVar = marVar.toFixed(6);
+    document.getElementById('drawerMarVariance').textContent = marVar;
+
+    var corrMethod = r.correlation_method !== undefined ? r.correlation_method : 'N/A';
+    document.getElementById('drawerCorrelationMethod').textContent = corrMethod;
+
+    var bSpeech = r.speech_ratio !== undefined ? r.speech_ratio : (r.speech_pann_thresh !== undefined ? r.speech_pann_thresh : 'N/A');
+    if (typeof bSpeech === 'number') bSpeech = (bSpeech * 100).toFixed(1) + '%';
+    document.getElementById('drawerBreakdownSpeech').textContent = bSpeech;
+
+    var bMusic = r.music_ratio !== undefined ? r.music_ratio : (r.music_pann_thresh !== undefined ? r.music_pann_thresh : 'N/A');
+    if (typeof bMusic === 'number') bMusic = (bMusic * 100).toFixed(1) + '%';
+    document.getElementById('drawerBreakdownMusic').textContent = bMusic;
+
+    var bSinging = r.singing_ratio !== undefined ? r.singing_ratio : 'N/A';
+    if (typeof bSinging === 'number') bSinging = (bSinging * 100).toFixed(1) + '%';
+    document.getElementById('drawerBreakdownSinging').textContent = bSinging;
+
+    var silence = r.silence_ratio !== undefined ? r.silence_ratio : (r.vocal_music_ratio !== undefined ? r.vocal_music_ratio : 'N/A');
+    if (typeof silence === 'number') silence = (silence * 100).toFixed(1) + '%';
+    document.getElementById('drawerBreakdownSilence').textContent = silence;
+
+    var transcript = r.whisper_transcript || r.transcript || r.whisper_text || '';
+    var transcriptVal = document.getElementById('drawerWhisperTranscript');
+    if (transcript) {
+        transcriptVal.textContent = transcript;
+        transcriptVal.style.color = 'var(--text-main)';
+        transcriptVal.style.fontStyle = 'normal';
+    } else {
+        transcriptVal.textContent = 'No transcript available for this candidate.';
+        transcriptVal.style.color = 'var(--text-muted)';
+        transcriptVal.style.fontStyle = 'italic';
+    }
+
+    var ocr = r.ocr_text || (r.onscreen_texts && r.onscreen_texts.join(', ')) || r.ocr_extracted_text || '';
+    var ocrVal = document.getElementById('drawerOcrText');
+    if (ocr) {
+        ocrVal.textContent = ocr;
+        ocrVal.style.color = 'var(--text-main)';
+        ocrVal.style.fontStyle = 'normal';
+    } else {
+        ocrVal.textContent = 'No OCR text extracted from this candidate.';
+        ocrVal.style.color = 'var(--text-muted)';
+        ocrVal.style.fontStyle = 'italic';
+    }
+
+    var strategy = r.strategy_used || r.media_source_used || 'N/A';
+    document.getElementById('drawerDownloadStrategy').textContent = strategy;
+
+    var sheetPath = r.face_detection_contact_sheet_path || '';
+    var sheetVal = document.getElementById('drawerContactSheetPath');
+    var imgContainer = document.getElementById('drawerContactSheetImageContainer');
+    var img = document.getElementById('drawerContactSheetImage');
+    var warning = document.getElementById('drawerContactSheetImageWarning');
+
+    if (sheetPath) {
+        sheetVal.textContent = sheetPath;
+        imgContainer.style.display = 'block';
+        warning.style.display = 'none';
+        
+        var normalizedPath = sheetPath.replace(/\\/g, '/');
+        var outputIndex = normalizedPath.indexOf('/output/');
+        if (outputIndex !== -1) {
+            img.src = normalizedPath.substring(outputIndex);
+        } else if (normalizedPath.indexOf('output/') === 0) {
+            img.src = '/' + normalizedPath;
+        } else {
+            img.src = 'file:///' + normalizedPath;
+        }
+        img.style.display = 'block';
+    } else {
+        sheetVal.textContent = 'No diagnostic contact sheet generated.';
+        imgContainer.style.display = 'none';
+        img.src = '';
+    }
+
+    document.getElementById('evidenceDrawerOverlay').classList.add('open');
+    document.getElementById('evidenceDrawer').classList.add('open');
+}
+
+function hideEvidenceDrawer() {
+    document.getElementById('evidenceDrawerOverlay').classList.remove('open');
+    document.getElementById('evidenceDrawer').classList.remove('open');
+}
+
+function handleDrawerImageError(imgEl) {
+    imgEl.style.display = 'none';
+    document.getElementById('drawerContactSheetImageWarning').style.display = 'block';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var overlay = document.getElementById('evidenceDrawerOverlay');
+    if (overlay) {
+        overlay.addEventListener('click', hideEvidenceDrawer);
+    }
+});
+</script>
+
+<!-- Evidence Details Drawer Markup (TASK-012) -->
+<div id="evidenceDrawerOverlay" class="evidence-drawer-overlay"></div>
+<div id="evidenceDrawer" class="evidence-drawer">
+    <div class="evidence-drawer-header">
+        <h3 id="drawerTitle" class="evidence-drawer-title">Evidence Details</h3>
+        <button class="evidence-drawer-close" onclick="hideEvidenceDrawer()">&times;</button>
+    </div>
+    <div class="evidence-drawer-content">
+        <!-- Decision Summary -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Decision Summary</h4>
+            <div class="drawer-grid">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Influencer</span>
+                    <span id="drawerInfluencer" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Manager Decision</span>
+                    <span id="drawerManagerDecision" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Raw Category</span>
+                    <span id="drawerRawCategory" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Evidence Score</span>
+                    <span id="drawerEvidenceScore" class="drawer-field-value">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Face Evidence -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Face Evidence</h4>
+            <div class="drawer-grid">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Face Ratio</span>
+                    <span id="drawerFaceRatio" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Effective Frames</span>
+                    <span id="drawerEffectiveFrames" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field" style="grid-column: span 2;">
+                    <span class="drawer-field-label">Face Validation Status</span>
+                    <span id="drawerFaceValidationStatus" class="drawer-field-value">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Voice Evidence -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Voice Evidence</h4>
+            <div class="drawer-grid">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Speech Ratio</span>
+                    <span id="drawerSpeechRatio" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Mean Speech Energy</span>
+                    <span id="drawerMeanSpeech" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field" style="grid-column: span 2;">
+                    <span class="drawer-field-label">VAD Confidence</span>
+                    <span id="drawerVadConfidence" class="drawer-field-value">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lip Sync Evidence -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Lip Sync Evidence</h4>
+            <div class="drawer-grid">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Lip Sync Score</span>
+                    <span id="drawerLipSyncScore" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">MAR Variance</span>
+                    <span id="drawerMarVariance" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field" style="grid-column: span 2;">
+                    <span class="drawer-field-label">Correlation Method</span>
+                    <span id="drawerCorrelationMethod" class="drawer-field-value">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audio Breakdown -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Audio Breakdown (PANNs)</h4>
+            <div class="drawer-grid">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Speech %</span>
+                    <span id="drawerBreakdownSpeech" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Music %</span>
+                    <span id="drawerBreakdownMusic" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Singing %</span>
+                    <span id="drawerBreakdownSinging" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Silence/Vocal %</span>
+                    <span id="drawerBreakdownSilence" class="drawer-field-value">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audio, OCR & Transcript -->
+        <div class="drawer-section">
+            <h4 class="drawer-section-title">Audio, OCR & Transcript</h4>
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Whisper Transcript</span>
+                    <div id="drawerWhisperTranscript" class="drawer-field-value" style="background:#f8fafc; padding:0.75rem; border-radius:6px; border:1px solid var(--border); max-height:150px; overflow-y:auto; white-space:pre-wrap; font-size:0.825rem; line-height:1.4;">-</div>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">OCR Extracted Text</span>
+                    <div id="drawerOcrText" class="drawer-field-value" style="background:#f8fafc; padding:0.75rem; border-radius:6px; border:1px solid var(--border); max-height:150px; overflow-y:auto; white-space:pre-wrap; font-size:0.825rem; line-height:1.4;">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Media Resolution & Debug -->
+        <div class="drawer-section" style="margin-bottom: 0;">
+            <h4 class="drawer-section-title">Media Resolution & Debug</h4>
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Download Strategy Used</span>
+                    <span id="drawerDownloadStrategy" class="drawer-field-value">-</span>
+                </div>
+                <div class="drawer-field">
+                    <span class="drawer-field-label">Debug Contact Sheet Path</span>
+                    <span id="drawerContactSheetPath" class="drawer-field-value" style="font-family:monospace; font-size:0.75rem; color:var(--text-muted); word-break:break-all;">-</span>
+                </div>
+                <div class="drawer-field" id="drawerContactSheetImageContainer" style="display:none;">
+                    <span class="drawer-field-label">Contact Sheet Image</span>
+                    <img id="drawerContactSheetImage" src="" alt="Contact Sheet" style="max-width:100%; border-radius:6px; border:1px solid var(--border); margin-top:0.5rem;" onerror="handleDrawerImageError(this)">
+                    <div id="drawerContactSheetImageWarning" style="display:none; font-size:0.75rem; color:#b45309; background:#fffbeb; border:1px solid #fde68a; padding:0.5rem; border-radius:4px; margin-top:0.5rem;">
+                        ⚠️ <strong>Image Blocked by Browser:</strong> Served over HTTP/HTTPS, browser blocks direct loading of local <code>file:///</code> paths. You can copy the path above and open it manually in a new tab.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
+
